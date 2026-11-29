@@ -18,7 +18,7 @@ on `:8081` gains one **Ask** form with a Documents/ZIM source selector, and **AI
 for each ZIM archive.
 
 This is a separate install because it downloads models and changes the memory/thermal profile.
-The base [`post-install.sh`](POST_INSTALL.md) stays the same unless you pass `--ai`.
+The base [`install_ktemata.sh`](POST_INSTALL.md) stays the same unless you pass `--ai`.
 
 ## What gets read
 
@@ -105,25 +105,25 @@ Python environment, the BGE model, and the document index.
 Run the separate installer directly:
 
 ```bash
-sudo ./work/scripts/post-install-ai.sh --yes
+sudo ./scripts/install_ai.sh --yes
 ```
 
 Or let the main installer do it at the end:
 
 ```bash
-sudo ./work/scripts/post-install.sh --ai
+sudo ./scripts/install_ktemata.sh --ai
 ```
 
 Options:
 
 ```bash
-sudo ./work/scripts/post-install-ai.sh --model llama3.2:1b
-sudo ./work/scripts/post-install-ai.sh --no-models --no-ingest     # offline, preloaded
-sudo ./work/scripts/post-install-ai.sh --no-service                # no six-hour document timer
-sudo ./work/scripts/post-install-ai.sh --ingest-dir /srv/docs       # repeatable
-sudo ./work/scripts/post-install-ai.sh --zim-index                  # index existing ZIMs now
-sudo ./work/scripts/post-install-ai.sh --no-kiwixrag                # documents only
-./work/scripts/post-install-ai.sh --dry-run                         # no root, no changes
+sudo ./scripts/install_ai.sh --model llama3.2:1b
+sudo ./scripts/install_ai.sh --no-models --no-ingest     # offline, preloaded
+sudo ./scripts/install_ai.sh --no-service                # no six-hour document timer
+sudo ./scripts/install_ai.sh --ingest-dir /srv/docs       # repeatable
+sudo ./scripts/install_ai.sh --zim-index                  # index existing ZIMs now
+sudo ./scripts/install_ai.sh --no-kiwixrag                # documents only
+./scripts/install_ai.sh --dry-run                         # no root, no changes
 ```
 
 What it does:
@@ -138,7 +138,7 @@ What it does:
    `/opt/ktemata-ai/kiwixrag`, creates its own venv, installs the CPU-only
    `torch==2.15.0+cpu` from the PyTorch CPU index, then
    `sentence-transformers`/`chromadb`/`tiktoken` with
-   [`kiwixrag-constraints.txt`](../work/scripts/kiwixrag-constraints.txt), and warms the BGE model;
+   [`kiwixrag-constraints.txt`](../scripts/kiwixrag-constraints.txt), and warms the BGE model;
 6. installs `ktemata-ai-zim-index@.service`, the on-demand unit the admin uses to build a ZIM
    index in the background;
 7. updates the library admin UI and server with the unified **Ask** form (Documents or ZIM
@@ -153,7 +153,7 @@ set for the installer run.
 
 The upstream project describes itself as a work in progress. There is no release to pin, so the
 installer follows the configured branch and constrains `chromadb`/`sentence-transformers` with
-`work/scripts/kiwixrag-constraints.txt`; re-running it updates the checkout and reuses the venv.
+`scripts/kiwixrag-constraints.txt`; re-running it updates the checkout and reuses the venv.
 
 ## Configuration
 

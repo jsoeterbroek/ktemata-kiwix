@@ -1,6 +1,6 @@
-# Post-install (Ubuntu / Raspberry Pi OS)
+# Install (Ubuntu / Raspberry Pi OS)
 
-[`work/scripts/post-install.sh`](../work/scripts/post-install.sh) prepares a fresh **Raspberry Pi OS (Debian 13
+[`scripts/install_ktemata.sh`](../scripts/install_ktemata.sh) prepares a fresh **Raspberry Pi OS (Debian 13
 trixie)** install for the Ktemata build. Ubuntu 24.04 and plain Debian 13 are also supported, and each step
 degrades to a SKIP where the platform differs.
 
@@ -9,10 +9,10 @@ password `ktemata`, ssh-server enabled**. Nothing here needs a second account, a
 existing user's password.
 
 ```bash
-sudo ./work/scripts/post-install.sh                  # update, install Kiwix, enable the service
-sudo ./work/scripts/post-install.sh --rotate left    # + turn the Touch Display 2 90° left
-sudo ./work/scripts/post-install.sh --sample         # + fetch one small ZIM to test with
-./work/scripts/post-install.sh --dry-run             # show the commands, change nothing
+sudo ./scripts/install_ktemata.sh                  # update, install Kiwix, enable the service
+sudo ./scripts/install_ktemata.sh --rotate left    # + turn the Touch Display 2 90° left
+sudo ./scripts/install_ktemata.sh --sample         # + fetch one small ZIM to test with
+./scripts/install_ktemata.sh --dry-run             # show the commands, change nothing
 ```
 
 Inspired by [`after-effects`](https://github.com/tprasadtp/ubuntu-post-install) but deliberately small: one
@@ -69,7 +69,7 @@ page on the hotspot or a trusted LAN, or bind it to loopback and use an SSH tunn
 
 ```bash
 sudo ss -ltnp | grep 8081                                   # what is listening
-sudo ./work/scripts/post-install.sh --admin-bind 127.0.0.1  # loopback only
+sudo ./scripts/install_ktemata.sh --admin-bind 127.0.0.1  # loopback only
 # then, on a laptop: ssh -L 8081:127.0.0.1:8081 ktemata@<device>
 # and open http://127.0.0.1:8081/
 ```
@@ -78,11 +78,11 @@ sudo ./work/scripts/post-install.sh --admin-bind 127.0.0.1  # loopback only
 characters). To rotate the password, edit `/etc/ktemata/admin.conf` and
 `sudo systemctl restart ktemata-admin`.
 
-The server is [`work/scripts/ktemata-admin.py`](../work/scripts/ktemata-admin.py), standard
+The server is [`scripts/ktemata-admin.py`](../scripts/ktemata-admin.py), standard
 library only, no framework:
 
 ```bash
-python3 work/scripts/ktemata-admin.py --zim-dir /srv/kiwix/zim \
+python3 scripts/ktemata-admin.py --zim-dir /srv/kiwix/zim \
     --state-dir /var/lib/kiwix --auth-file /etc/ktemata/admin.conf   # foreground, :8081
 ```
 
@@ -98,9 +98,9 @@ The local assistant is a separate install because it downloads models and change
 thermal profile. See [OFFLINE_AI.md](OFFLINE_AI.md) for models, limits and the ZIM caveat.
 
 ```bash
-sudo ./work/scripts/post-install-ai.sh --yes
+sudo ./scripts/install_ai.sh --yes
 # or let the main installer delegate to it
-sudo ./work/scripts/post-install.sh --ai
+sudo ./scripts/install_ktemata.sh --ai
 ```
 
 It indexes `/var/lib/kiwix` and `/srv/kiwix/zim` by default (text, Markdown, HTML, XML, PDF, EPUB,
@@ -118,9 +118,9 @@ configuration choice, not hardware. This is the same function the commercial Pre
 with; it costs about **0.4 W** (estimated), which is why it is worth having.
 
 ```bash
-sudo ./work/scripts/post-install.sh --hotspot --hotspot-pass 'somepassphrase'
-sudo ./work/scripts/post-install.sh --hotspot --hotspot-open --hotspot-ssid Ktemata
-sudo ./work/scripts/post-install.sh --hotspot --hotspot-band 2.4   # older e-readers
+sudo ./scripts/install_ktemata.sh --hotspot --hotspot-pass 'somepassphrase'
+sudo ./scripts/install_ktemata.sh --hotspot --hotspot-open --hotspot-ssid Ktemata
+sudo ./scripts/install_ktemata.sh --hotspot --hotspot-band 2.4   # older e-readers
 ```
 
 Clients join the network and browse `http://10.10.10.1:8080/` (or any hostname — DNS answers
@@ -238,7 +238,7 @@ How it is put together:
   because a disabled radio cannot host an AP or join a network.
 
 ```bash
-sudo ./work/scripts/post-install.sh --no-wifi-switch   # do not install it
+sudo ./scripts/install_ktemata.sh --no-wifi-switch   # do not install it
 ```
 
 ## Desktop icons
@@ -268,7 +268,7 @@ it binds every available interface (IPv4 and IPv6) on :8080.
 firmware**, which is persistent and applies before the kernel probes the hardware:
 
 ```bash
-sudo ./work/scripts/post-install.sh --no-radio
+sudo ./scripts/install_ktemata.sh --no-radio
 ```
 
 What it writes to `/boot/firmware/config.txt` (after a `.ktemata.bak` backup):
@@ -331,7 +331,7 @@ The wallpaper and the early boot splash are installed as a **one-shot unit at `g
 (runlevel 5), not executed here: applying the wallpaper needs the desktop user's session bus, and doing that
 from a text console is what used to hang this script. `ktemata-artwork.service` runs at the next boot and
 waits for the session, or apply it immediately from the desktop with
-[`work/scripts/desktop-artwork.sh`](../work/scripts/desktop-artwork.sh) — see [ARTWORK.md](ARTWORK.md).
+[`scripts/desktop-artwork.sh`](../scripts/desktop-artwork.sh) — see [ARTWORK.md](ARTWORK.md).
 
 With **`--library nomad`** the Kiwix packages, `/srv/kiwix/zim`, `kiwix.service` and `--sample` are
 skipped: the library belongs to the Project NOMAD stack. The hardware report follows the active
@@ -384,9 +384,9 @@ Notes:
 They run **first**, so the report describes the machine as it arrived rather than after an upgrade.
 
 ```bash
-sudo ./work/scripts/post-install.sh --hwtest-only   # report only, change nothing, no root needed
-sudo ./work/scripts/post-install.sh --no-hwtest     # skip them
-sudo ./work/scripts/post-install.sh --strict        # exit 1 if any check failed
+sudo ./scripts/install_ktemata.sh --hwtest-only   # report only, change nothing, no root needed
+sudo ./scripts/install_ktemata.sh --no-hwtest     # skip them
+sudo ./scripts/install_ktemata.sh --strict        # exit 1 if any check failed
 ```
 
 | Check | PASS / FAIL / SKIP | Notes |
@@ -432,8 +432,8 @@ The Pi reads the UPS Module 3S's INA219 directly at `0x41`. Select the supply us
 diagnostic hints:
 
 ```bash
-./work/scripts/post-install.sh --hwtest-only --power usbc   # default: direct USB-C supply
-./work/scripts/post-install.sh --hwtest-only --power ups3s  # UPS Module 3S 5 V output
+./scripts/install_ktemata.sh --hwtest-only --power usbc   # default: direct USB-C supply
+./scripts/install_ktemata.sh --hwtest-only --power ups3s  # UPS Module 3S 5 V output
 ```
 
 This option only changes the hint wording. USB-C points at the 27 W supply and cable; `ups3s` points at the
@@ -469,7 +469,7 @@ The app is a precompiled vendor binary, not built from source; it is optional.
 For the Pi 5 PCH wiring on GPIO12/GPIO13 (physical pins 32/33), opt in to the UPS bus overlay:
 
 ```bash
-sudo ./work/scripts/post-install.sh --ups-i2c-alt-pins
+sudo ./scripts/install_ktemata.sh --ups-i2c-alt-pins
 ```
 
 This adds `dtoverlay=i2c2-pi5,pins_12_13` to `/boot/firmware/config.txt`, keeps the usual one-time
@@ -477,12 +477,12 @@ This adds `dtoverlay=i2c2-pi5,pins_12_13` to `/boot/firmware/config.txt`, keeps 
 verify with `sudo i2cdetect -y 2`. An existing, differently configured `i2c2-pi5` overlay is left
 unchanged rather than loading a conflicting second instance. Standard GPIO2/GPIO3 wiring needs
 neither this flag nor the overlay. The tray app and its bus selection are documented in
-[`work/scripts/UPS_3S/README.md`](../work/scripts/UPS_3S/README.md).
+[`scripts/UPS_3S/README.md`](../scripts/UPS_3S/README.md).
 
 ## Desktop artwork
 
 The wallpaper and the early boot splash live in
-[`work/scripts/desktop-artwork.sh`](../work/scripts/desktop-artwork.sh). The step installs the
+[`scripts/desktop-artwork.sh`](../scripts/desktop-artwork.sh). The step installs the
 script and its assets under `/usr/local/` and enables `ktemata-artwork.service` at
 `graphical.target`; it does **not** run it, so a text-console install cannot hang on the
 desktop's D-Bus session.
@@ -494,7 +494,7 @@ desktop's D-Bus session.
 
 ```bash
 sudo systemctl start ktemata-artwork        # apply now, after the desktop is up
-sudo ./work/scripts/desktop-artwork.sh      # or straight from the checkout
+sudo ./scripts/desktop-artwork.sh      # or straight from the checkout
 ```
 
 Details, options and what was verified: [ARTWORK.md](ARTWORK.md).
@@ -505,7 +505,7 @@ NOMAD is a separate stack and is **not** installed here. Run the Raspberry Pi 5 
 (`install/install_nomad.sh` from `broy55/project-nomad-rpi5`) on a fresh box first, then:
 
 ```bash
-sudo ./work/scripts/post-install.sh --library nomad
+sudo ./scripts/install_ktemata.sh --library nomad
 ```
 
 It cannot be folded into this script:
@@ -529,7 +529,7 @@ This camera-specific `config.txt` change is only made when asked, because a bad 
 unbootable:
 
 ```bash
-sudo ./work/scripts/post-install.sh --no-camera-autodetect
+sudo ./scripts/install_ktemata.sh --no-camera-autodetect
 ```
 
 That sets `camera_auto_detect=0` — the build has no CSI camera, so the firmware's camera scan is pure boot
@@ -575,8 +575,8 @@ Details:
 - No LightDM or GDM at all (Lite image): the step skips and points at console autologin instead.
 
 ```bash
-sudo ./work/scripts/post-install.sh --autologin-user ktemata   # default
-sudo ./work/scripts/post-install.sh --no-autologin             # leave the login screen
+sudo ./scripts/install_ktemata.sh --autologin-user ktemata   # default
+sudo ./scripts/install_ktemata.sh --no-autologin             # leave the login screen
 ```
 
 If you already log in as another user and want the kiosk there instead, pass `--kiosk-user` and
@@ -584,7 +584,7 @@ If you already log in as another user and want the kiosk there instead, pass `--
 
 ## Kiosk
 
-`--kiosk` installs [`kiwix-kiosk.sh`](../work/scripts/kiwix-kiosk.sh) as `/usr/local/bin/kiwix-kiosk` and
+`--kiosk` installs [`kiwix-kiosk.sh`](../scripts/kiwix-kiosk.sh) as `/usr/local/bin/kiwix-kiosk` and
 adds `~/.config/autostart/kiwix-kiosk.desktop` for the desktop user (`--kiosk-user`, or the user who ran
 `sudo`). On login the device comes up straight in the library.
 
@@ -624,7 +624,7 @@ What it does on start:
 1. refuses to run without `DISPLAY`/`WAYLAND_DISPLAY` (a browser with no session is a black screen)
 2. turns off blanking — `xset s off`, `-dpms`, `s noblank` on X11; `wlopm --on` on Wayland, noting that
    the reliable Wayland switch is the compositor's own idle setting
-3. optionally rotates the output with `wlr-randr --transform DEG` (post-install passes the same angle as
+3. optionally rotates the output with `wlr-randr --transform DEG` (install_ktemata.sh passes the same angle as
    `--rotate`)
 4. waits up to `KIOSK_WAIT` s for `kiwix-serve`, then starts the browser:
    `chromium --kiosk --noerrdialogs --disable-infobars --disable-session-crashed-bubble --no-first-run
@@ -664,7 +664,7 @@ Consequences:
   Information Library is a page inside it; the raw Kiwix UI is on :8090).
 
 ```bash
-sudo ./work/scripts/post-install.sh --library nomad
+sudo ./scripts/install_ktemata.sh --library nomad
 ```
 
 ## kiwix-serve
