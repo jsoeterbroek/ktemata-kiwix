@@ -47,6 +47,39 @@ Hidden files and names are skipped, as are files larger than `AI_MAX_FILE_MB` (d
 store. KiwixRAG indexes it separately, next to the archive, and `zim-ask` reads that index. The
 normal six-hour `ktemata-ai ingest` timer does not rebuild ZIM indexes.
 
+### Why `ingest` may report only one document
+
+`/var/lib/kiwix/zim-text/` is not a cache created from your ZIM library. It holds extracted or
+normalized documents that `ingest` treats as ordinary files. A file such as
+`00001-the_knowledge_dartnell.html-9e608d8c.html` can be a PDF converted to HTML with
+`pdf2htmlEX`; it is not a converted ZIM.
+
+Consequently:
+
+- `ingest` skips every `.zim` archive.
+- `ingest --force` re-embeds only the existing documents; it does not expand ZIM articles.
+- A report like `1 document(s) / 535 chunk(s)` means the document index contains one extracted
+  file, not one indexed archive.
+
+Index the archives themselves with KiwixRAG:
+
+```bash
+# Build indexes for ZIMs that do not have one yet
+sudo ktemata-ai zim-index
+
+# Discard and rebuild every ZIM index
+sudo ktemata-ai zim-index --rebuild
+```
+
+`zim-index` reads each archive directly through `zimdump`; see
+[ZIM indexing with KiwixRAG](#zim-indexing-with-kiwixrag). Do not dump every archive to HTML just to
+make `ingest` see it: that duplicates the ZIM contents and bypasses the ZIM-specific index. If raw
+HTML is needed for inspection, use `zimdump dump` one archive at a time:
+
+```bash
+sudo zimdump dump --dir=/tmp/book-html --ns=A -- /srv/kiwix/zim/book.zim
+```
+
 ## Hardware and expectations
 
 A Pi 5 with **8 GB** is the reference. Defaults:
