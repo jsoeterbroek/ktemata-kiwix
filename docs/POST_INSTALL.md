@@ -28,7 +28,7 @@ cannot do from the kiosk: putting archives in, taking them out, and kicking the 
 http://<device>:8081/          # e.g. http://10.10.10.1:8081/ on the hotspot
 ```
 
-The installer also adds a **Ktemata Admin** desktop shortcut, like the library and Wi-Fi icons. It
+The installer also adds a **Ktemata Admin** desktop shortcut, like the Reader and Wi-Fi icons. It
 opens `http://127.0.0.1:8081/` in a new Firefox window (or the default browser via `xdg-open`);
 sign in with the credentials from `/etc/ktemata/admin.conf`. The header also has a dark/light
 theme button; the choice is kept in the browser.
@@ -243,7 +243,7 @@ sudo ./scripts/install_ktemata.sh --no-wifi-switch   # do not install it
 
 ## Desktop icons
 
-All Ktemata desktop icons (Library, Wi-Fi, Admin) are executable `.desktop` entries. PCManFM/libfm
+All Ktemata desktop icons (Reader, Wi-Fi, Admin) are executable `.desktop` entries. PCManFM/libfm
 still shows **Execute / Execute in Terminal / Open** unless `quick_exec=1` is set, so the installer
 writes it under `[config]` in the desktop user's `~/.config/libfm/libfm.conf`. Other keys are
 preserved, and the change is idempotent.
@@ -309,11 +309,11 @@ hciconfig -a 2>/dev/null           # nothing
 | 1 | Platform check: Debian/Ubuntu derivative, warns on untested arch | — |
 | 2 | **Hardware checks** — see below; runs *before* anything is changed | `--no-hwtest`, `--hwtest-only`, `--strict` |
 | 3 | **System update**: `apt-get update` then a non-interactive `full-upgrade` (keeps existing conffiles) | `--no-update` |
-| 4 | Install `kiwix-tools`, `curl`, `ca-certificates`, the `kiwix` desktop app, `i2c-tools` for the hardware report and `util-linux-extra` (provides `hwclock` on Debian 12+) | `--no-gui`; `--library nomad` skips the Kiwix packages |
+| 4 | Install `kiwix-tools`, `curl`, `ca-certificates`, Git, Python venv/pip for Ktemata Reader, `i2c-tools` for the hardware report and `util-linux-extra` (provides `hwclock` on Debian 12+) | `--no-gui` skips the reader prerequisites; `--library nomad` skips Kiwix packages |
 | 5 | Create `/srv/kiwix/zim` and the `kiwix` system user | `--library nomad` skips this |
 | 6 | Write and enable `kiwix.service` (`kiwix-serve` on :8080) | `--no-service`; `--library nomad` skips it |
 | 6a | Write and enable `ktemata-admin.service` — the library admin on :8081, plus a **Ktemata Admin** desktop shortcut — see above | `--no-admin`; `--library nomad` and `--no-service` skip it |
-| 6b | Add **Ktemata Library** to the desktop; opens Firefox in full-screen kiosk mode on `http://127.0.0.1:8080/` | `--no-gui`, `--no-service`; `--library nomad` skips it |
+| 6b | Clone/update **Ktemata Reader**, install it in the desktop user's environment, and replace the old browser shortcut with **Ktemata Reader** on the desktop | `--no-gui` skips it; works with host and NOMAD libraries |
 | 6c | **Write and enable `ktemata-artwork.service`**: wallpaper + boot splash at `graphical.target` — see [ARTWORK.md](ARTWORK.md) | `--no-artwork` |
 | 6d | **Add the Waveshare 7inch DSI LCD (C) overlay** (`vc4-kms-dsi-waveshare-panel,7_0_inchC,i2c1`) and ensure `vc4-kms-v3d` | `--no-display-overlay` (r4 / Touch Display 2) |
 | 6e | **Install Waveshare's Brightness app** and the Qt5 libs it needs | `--no-brightness`, `--no-gui` |
@@ -816,10 +816,9 @@ file and icon. Neither has been run on the Pi with the panel attached yet.
 The artwork steps now live in `desktop-artwork.sh`; their verification is recorded in
 [ARTWORK.md](ARTWORK.md), including the container runs that produced the PNG and TGA.
 
-`--library nomad` was exercised function by function: the package list drops `kiwix-tools` and the
-desktop app, the library and service steps report "skipped", and the hardware storage check reads
-`${NOMAD_STORAGE_PATH}/zim`. The
-verify step reports the NOMAD container state instead of probing `kiwix-serve`. It has not been run
+With `--library nomad`, host Kiwix packages, library creation and the host service are skipped.
+Ktemata Reader uses `${NOMAD_STORAGE_PATH}/zim`, the hardware storage check reads the same path, and
+verification reports the NOMAD container state instead of probing `kiwix-serve`. It has not been run
 against a live NOMAD install on the Pi.
 
 The Chromium start was reproduced with `HOME` unset in a Debian container: after the fix the profile and
