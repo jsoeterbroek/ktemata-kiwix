@@ -42,7 +42,7 @@ try:
 except ImportError:  # the install script adds python3-numpy; the fallback is slower, not broken
     np = None
 
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 DEFAULT_CONFIG = "/etc/ktemata/ai.conf"
 
 DEFAULTS = {

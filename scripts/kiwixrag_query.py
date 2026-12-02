@@ -60,31 +60,32 @@ def main() -> int:
 
     try:
         from kiwix_chat.rag.vector_store import (
+            VectorStore,
             get_index_path,
-            get_vector_store,
-            is_indexed,
         )
     except ImportError as exc:
         fail(f"KiwixRAG is not importable ({exc}); run the AI installer", 3)
 
-    stores = []
     for zim in zims:
         index_path = get_index_path(zim)
-        if not is_indexed(zim) or not os.path.isfile(os.path.join(index_path, "metadata.json")):
+        if not os.path.isfile(os.path.join(index_path, "metadata.json")):
             fail(
                 f"no complete KiwixRAG index for {zim}; build it with: "
                 f"sudo ktemata-ai zim-index --zim {zim}",
                 2,
             )
-        try:
-            store = get_vector_store(zim)
-            count = store.get_collection_size()
-        except Exception as exc:
-            fail(f"cannot open the KiwixRAG index at {index_path}: {exc}")
-        stores.append((zim, index_path, store, count))
 
     if args.status:
-        zim, index_path, _store, count = stores[0]
+        zim = zims[0]
+        index_path = get_index_path(zim)
+        try:
+            store = VectorStore(zim)
+            try:
+                count = store.get_collection_size()
+            finally:
+                store.client.close()
+        except Exception as exc:
+            fail(f"cannot open the KiwixRAG index at {index_path}: {exc}")
         payload = {
             "zim": zim,
             "index": index_path,
@@ -107,32 +108,39 @@ def main() -> int:
 
         embedding = generate_embedding(args.question, is_query=True)
         sources = []
-        for zim, index_path, store, _count in stores:
-            result = store.collection.query(
-                query_embeddings=[embedding],
-                n_results=args.top,
-                include=["documents", "metadatas", "distances"],
-            )
-            documents = (result.get("documents") or [[]])[0]
-            metadatas = (result.get("metadatas") or [[]])[0]
-            distances = (result.get("distances") or [[]])[0]
-            for text, meta, distance in zip(documents, metadatas, distances):
-                meta = meta or {}
-                distance = float(distance or 0.0)
-                sources.append(
-                    {
-                        "text": text,
-                        "title": meta.get("article_title", "Untitled"),
-                        "href": meta.get("href", ""),
-                        "chunk": meta.get("chunk_idx", 0),
-                        "chunks": meta.get("total_chunks", 1),
-                        "content_type": meta.get("content_type", "Kiwix content"),
-                        "zim": os.path.basename(zim),
-                        "index": index_path,
-                        "distance": distance,
-                        "score": 1.0 / (1.0 + max(distance, 0.0)),
-                    }
+        for zim in zims:
+            index_path = get_index_path(zim)
+            store = None
+            try:
+                store = VectorStore(zim)
+                result = store.collection.query(
+                    query_embeddings=[embedding],
+                    n_results=args.top,
+                    include=["documents", "metadatas", "distances"],
                 )
+                documents = (result.get("documents") or [[]])[0]
+                metadatas = (result.get("metadatas") or [[]])[0]
+                distances = (result.get("distances") or [[]])[0]
+                for text, meta, distance in zip(documents, metadatas, distances):
+                    meta = meta or {}
+                    distance = float(distance or 0.0)
+                    sources.append(
+                        {
+                            "text": text,
+                            "title": meta.get("article_title", "Untitled"),
+                            "href": meta.get("href", ""),
+                            "chunk": meta.get("chunk_idx", 0),
+                            "chunks": meta.get("total_chunks", 1),
+                            "content_type": meta.get("content_type", "Kiwix content"),
+                            "zim": os.path.basename(zim),
+                            "index": index_path,
+                            "distance": distance,
+                            "score": 1.0 / (1.0 + max(distance, 0.0)),
+                        }
+                    )
+            finally:
+                if store is not None:
+                    store.client.close()
     except Exception as exc:
         fail(f"retrieval failed: {exc}")
 
