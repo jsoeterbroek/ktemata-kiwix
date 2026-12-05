@@ -344,6 +344,7 @@ hciconfig -a 2>/dev/null           # nothing
 | 6c | **Write and enable `ktemata-artwork.service`**: wallpaper + boot splash at `graphical.target` — see [ARTWORK.md](ARTWORK.md) | `--no-artwork` |
 | 6d | **Add the Waveshare 7inch DSI LCD (C) overlay** (`vc4-kms-dsi-waveshare-panel,7_0_inchC,i2c1`) and ensure `vc4-kms-v3d` | `--no-display-overlay` (r4 / Touch Display 2) |
 | 6e | **Install Waveshare's Brightness app** and the Qt5 libs it needs | `--no-brightness`, `--no-gui` |
+| 6f | **Set the Pi 5 fan curve** — 45/55/65/75 °C at PWM 100/150/200/255 for the Active Cooler and deck fan; see below | `--no-fan-curve` |
 | 7 | Set the display rotation | `--rotate left\|right\|inverted\|normal` |
 | 8 | Optionally install the kiosk launcher + autostart | `--kiosk` |
 | 9 | Enable GDM automatic login for the `ktemata` account | `--no-autologin`, `--autologin-user` |
@@ -420,6 +421,7 @@ sudo ./scripts/install_ktemata.sh --strict        # exit 1 if any check failed
 |---|---|---|
 | **Pi model** | model string from `/proc/device-tree/model` | SKIP on non-Pi hardware |
 | **SoC temperature** | 5 samples + actual CPU busy %; PASS < 80 °C | **WARN** ≥ 80/85 °C under load. **FAIL** if ≥ 85 °C while the CPU is idle — that is not the missing cooler |
+| **Pi 5 fan** | `fan1_input` under the `cooling_fan` hwmon | PASS when the firmware detected a fan (0 rpm at idle is fine); **WARN** when there is no tach — check the Active Cooler and splitter |
 | **Throttle flags** | `vcgencmd get_throttled` = `0x0` | **FAIL only on undervoltage** (bits 0/16) — a supply fault. Thermal/clock bits are WARN |
 | **DSI display** | a `card*-DSI-*` connector with `status=connected` | reports the connector (`DSI-1`) and active mode (`1024x600` for the r5 Waveshare, `720x1280` for the TD2) |
 | **I2C devices** | names the UPS Module 3S INA219 at `0x41` | Unknown addresses are only **counted**, not listed. Buses that answer for nearly every address are **ignored** and named |
@@ -505,6 +507,31 @@ verify with `sudo i2cdetect -y 2`. An existing, differently configured `i2c2-pi5
 unchanged rather than loading a conflicting second instance. Standard GPIO2/GPIO3 wiring needs
 neither this flag nor the overlay. The tray app and its bus selection are documented in
 [`scripts/UPS_3S/README.md`](../scripts/UPS_3S/README.md).
+
+## Fan curve
+
+The R6 has an **Active Cooler** on the Pi and a **40 mm deck fan** on the same 4-pin header through
+a splitter. The installer writes the Pi 5 firmware curve to `/boot/firmware/config.txt` by default:
+
+```ini
+dtparam=fan_temp0=45000,fan_temp0_hyst=5000,fan_temp0_speed=100
+dtparam=fan_temp1=55000,fan_temp1_hyst=5000,fan_temp1_speed=150
+dtparam=fan_temp2=65000,fan_temp2_hyst=5000,fan_temp2_speed=200
+dtparam=fan_temp3=75000,fan_temp3_hyst=5000,fan_temp3_speed=255
+```
+
+The firmware reads the SoC temperature and drives both fans with the same PWM; the splitter passes
+only the Active Cooler's tach. The step replaces any live `dtparam=fan_temp*` lines, keeps the
+usual one-time `config.txt.ktemata.bak`, and takes effect after a reboot. It is skipped on anything
+that is not a Pi 5. Use `--no-fan-curve` to keep a custom curve or when no fan is fitted.
+
+Verify after the reboot:
+
+```bash
+cat /sys/devices/platform/cooling_fan/hwmon/*/fan1_input
+cat /sys/devices/platform/cooling_fan/hwmon/*/pwm1
+vcgencmd get_throttled          # 0x0 after a 30 min load
+```
 
 ## Desktop artwork
 
@@ -787,6 +814,7 @@ Mind the disk: the full English Wikipedia `maxi` archive is ~119 GB, Gutenberg `
     --no-camera-autodetect
                        set camera_auto_detect=0 in config.txt (opt-in)
     --no-rtc-charge    do not enable the ML-2020 RTC trickle charge
+    --no-fan-curve     do not set the Pi 5 fan curve (keep a custom curve, or no fan)
     --no-autologin     leave the GDM login screen
     --autologin-user N account to log in automatically (default ktemata)
 -h, --help / -V, --version
@@ -833,6 +861,11 @@ The RTC trickle edit was exercised against synthetic `config.txt` copies: a comm
 replaced, a different value is rewritten, an absent line is appended once, a second run reports
 "already enabled", and a dry run leaves the file untouched. It is opt-out only; a CR2032 must not be
 used with it.
+
+The fan curve edit was tested the same way: a fresh file gets four live lines, a second run is
+byte-identical, existing `fan_temp*` lines are replaced while a commented line is left alone,
+`--no-fan-curve` and a non-Pi 5 model leave the file untouched, and a dry run changes nothing. It
+has not yet been run on the Pi 5 with the fans fitted.
 
 The display overlay edit was tested on synthetic `config.txt` files: a commented `vc4-kms-v3d`
 with `,cma-256` is uncommented in place, a missing one is inserted before the panel overlay, an
