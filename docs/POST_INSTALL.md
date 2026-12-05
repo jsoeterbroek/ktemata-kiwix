@@ -123,9 +123,15 @@ sudo ./scripts/install_ktemata.sh --hotspot --hotspot-open --hotspot-ssid Ktemat
 sudo ./scripts/install_ktemata.sh --hotspot --hotspot-band 2.4   # older e-readers
 ```
 
-Clients join the network and browse `http://10.10.10.1:8080/` (or any hostname — DNS answers
-everything with the box's address). Defaults: SSID `Ktemata`, **open network**, `10.10.10.1/24`,
-dual-band.
+Clients join the network and the OS **captive-portal sheet opens the library**: any HTTP request
+on port 80 is answered with a 302 to `http://10.10.10.1:8080/`, and DNS answers every name with
+the box's address. Browsing to `http://10.10.10.1:8080/` directly also works. Defaults: SSID
+`Ktemata`, **open network**, `10.10.10.1/24`, dual-band.
+
+```bash
+# after joining the AP: 302 with Location: http://10.10.10.1:8080/
+curl -sI http://10.10.10.1/ | grep -i '^location:'
+```
 
 | Flag | Meaning |
 |---|---|
@@ -144,6 +150,21 @@ How it is implemented:
   installer creates a self-contained `nmcli` profile (`802-11-wireless.mode ap`,
   `ipv4.method shared`). DHCP and DNS come from NetworkManager's own dnsmasq; nothing else is
   installed, and the profile survives reboots and `apt` upgrades.
+- **Captive portal.** `ktemata-captive.service` runs a small python3 server
+  (`/usr/local/bin/ktemata-captive-portal`) that answers every request on port 80 with a 302 to
+  `http://<address the request arrived on>:8080/`. Apple, Android and Windows probes therefore
+  open their sign-in sheet on the library, and a typed URL is redirected instead of erroring.
+  The redirect host comes from the connection, so `AP_ADDR` can change without reinstalling the
+  portal. The server holds no files, runs as a `DynamicUser`, and only has
+  `CAP_NET_BIND_SERVICE`. It always redirects and never answers a probe with `204`, so the OS
+  keeps its "no internet" banner while the library works — normal captive-portal behaviour. It
+  listens on every interface, so on a client network it redirects LAN visitors to the library
+  that `kiwix-serve` already exposes on :8080.
+- **DNS catch-all.** NetworkManager's shared dnsmasq reads
+  `/etc/NetworkManager/dnsmasq-shared.d/ktemata-captive.conf` with `address=/#/<AP address>`,
+  so every name resolves to the box. `ktemata-wifi-mode ap` rewrites that snippet from
+  `AP_ADDR` before bringing the profile up. The hostapd path already writes the same
+  `address=/#/` line into `/etc/dnsmasq.d/ktemata-hotspot.conf`.
 - **hostapd + dnsmasq otherwise.** For images without NetworkManager, it writes
   `/etc/hostapd/hostapd.conf` (mode 0600) and `/etc/dnsmasq.d/ktemata-hotspot.conf` and enables
   both units.
@@ -166,6 +187,7 @@ Turning it off again:
 ```bash
 sudo nmcli connection delete Ktemata        # NetworkManager path
 sudo systemctl disable --now hostapd dnsmasq   # hostapd path
+sudo systemctl disable --now ktemata-captive   # captive portal (:80 -> :8080)
 ```
 
 ## Wi-Fi mode switch
@@ -176,7 +198,7 @@ runtime — no reinstall and no reboot:
 | Mode | What it does |
 |---|---|
 | **Client** | Radio on, access point down. NetworkManager joins a saved client network. |
-| **Access point** | Radio on, brings up the `Ktemata` AP profile at `10.10.10.1/24`; DHCP/DNS come from NetworkManager. |
+| **Access point** | Radio on, brings up the `Ktemata` AP profile at `10.10.10.1/24`; DHCP/DNS come from NetworkManager, and the captive portal opens the library on :8080. |
 | **Off** | `nmcli radio wifi off`. NetworkManager keeps the radio disabled across reboots. |
 
 From a terminal:
@@ -230,6 +252,11 @@ How it is put together:
   `/etc/NetworkManager/conf.d/90-ktemata-no-nat.conf` drop-in as `--hotspot`, so
   `ipv4.method shared` supplies DHCP/DNS without masquerading clients onto an uplink. It reloads
   NetworkManager's configuration after writing it.
+- **Every client lands on the library.** The same `ktemata-captive` unit as `--hotspot` answers
+  port 80, and `ap` starts it if it is not running. `ap` also writes
+  `/etc/NetworkManager/dnsmasq-shared.d/ktemata-captive.conf` from `AP_ADDR` before restarting the
+  profile. Editing `AP_ADDR` therefore changes both the AP address and the DNS catch-all; the
+  portal itself needs no change because it redirects to the address the request arrived on.
 - **The chooser is zenity** (`--no-gui` skips the desktop entry). Without zenity the command
   prints a terminal menu, so it still works over ssh.
 - **Radio off is not firmware off.** It stops NetworkManager scanning and associating and it
@@ -323,7 +350,7 @@ hciconfig -a 2>/dev/null           # nothing
 | 12 | Optionally sets `camera_auto_detect=0` in `config.txt` | `--no-camera-autodetect` |
 | 12c | **Enables the Pi RTC trickle charge** (`dtparam=rtc_bbat_vchg=3000000`) for the rechargeable ML-2020 | `--no-rtc-charge` (required with a non-rechargeable CR2032) |
 | 12b | **Optionally disables the Wi-Fi and Bluetooth radios in the firmware** — see below | `--no-radio` |
-| 13 | **Optionally serves the library over its own Wi-Fi AP** — see below | `--hotspot` |
+| 13 | **Optionally serves the library over its own Wi-Fi AP**, with a captive portal on :80 that sends clients to `kiwix-serve` on :8080 — see below | `--hotspot` |
 | 13b | **Install the desktop Wi-Fi mode switch** (`ktemata-wifi-mode`: client / access point / off) — see above | `--no-wifi-switch`, `--no-gui`, `--no-radio`; skipped without NetworkManager |
 | 14 | Optionally download a sample ZIM and confirm the server answers | `--sample` |
 
