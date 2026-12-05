@@ -173,7 +173,7 @@ function applyState(data) {
   $('#foot-version').textContent = `ktemata-admin ${data.version}`;
   renderStorage(data.disk);
   renderCount(data.zims);
-  renderPower(data.power);
+  renderPower(data.power, data.case);
   renderService(data.service);
   renderIndex(data.index, data.zims);
   renderTable(data.zims);
@@ -204,14 +204,16 @@ function renderCount(zims) {
   $('#count-detail').textContent = detail;
 }
 
-function renderPower(power) {
+function renderPower(power, caseState) {
   const value = $('#power-value');
   const detail = $('#power-detail');
+  const caseSuffix = caseState && caseState.available && Number.isFinite(caseState.c)
+    ? ` · case ${caseState.c.toFixed(1)} °C` : '';
   if (!power || power.available === false) {
     value.textContent = 'Battery unavailable';
-    detail.textContent = power?.reason === 'missing'
+    detail.textContent = (power?.reason === 'missing'
       ? 'No battery monitor is installed.'
-      : 'The battery gauge is not responding.';
+      : 'The battery gauge is not responding.') + caseSuffix;
     return;
   }
   const percent = Number.isFinite(power.percent) ? Math.round(power.percent) : null;
@@ -234,6 +236,7 @@ function renderPower(power) {
     value.textContent = 'Battery unknown';
     detail.textContent = 'The battery gauge does not report a state.';
   }
+  if (caseSuffix) detail.textContent += caseSuffix;
 }
 
 const SERVICE_WORDS = {

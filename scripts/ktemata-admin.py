@@ -17,7 +17,7 @@ WHAT THE PAGE CAN DO
   reindex   rebuild library.xml with kiwix-library, then restart kiwix-serve
   ai        build KiwixRAG ZIM indexes and ask document/ZIM questions
   storage   filesystem use, archive count/size
-  power     mains/battery state and estimated runtime
+  power     mains/battery state, estimated runtime and case temperature
 
 SAFETY
   - HTTP Basic auth from --auth-file; without one the server refuses to bind beyond
@@ -34,6 +34,7 @@ SAFETY
 
 import argparse
 import base64
+import glob
 import grp
 import hashlib
 import hmac
@@ -61,6 +62,7 @@ DEFAULT_LIBRARY_PORT = 8080
 DEFAULT_PORT = 8081
 DEFAULT_AI_CLI = "/usr/local/bin/ktemata-ai"
 DEFAULT_UPS_TRAY = "/usr/local/bin/ktemata-ups-tray"
+W1_DIR = os.environ.get("KTEMATA_W1_DIR", "/sys/bus/w1/devices")
 POWER_CACHE_SECONDS = 20.0
 ZIM_AI_UNIT = "ktemata-ai-zim-index@"
 
@@ -526,6 +528,24 @@ def power_state():
     return dict(payload)
 
 
+def case_temp_state():
+    """DS18B20 on the 1-Wire bus; the kernel reports millidegrees in the temp file."""
+    for path in sorted(glob.glob(os.path.join(W1_DIR, "28-*", "temp"))):
+        try:
+            with open(path, encoding="ascii") as fh:
+                raw = fh.read().strip()
+            value = int(raw) / 1000.0
+        except (OSError, ValueError):
+            continue
+        if -55.0 <= value <= 125.0:
+            return {
+                "available": True,
+                "c": round(value, 1),
+                "sensor": os.path.basename(os.path.dirname(path)),
+            }
+    return {"available": False}
+
+
 def build_state(cfg):
     zims, parts = [], []
     indexed = set()
@@ -576,6 +596,7 @@ def build_state(cfg):
         "index": index_state(cfg, names),
         "library_port": cfg.library_port,
         "power": power_state(),
+        "case": case_temp_state(),
     }
 
 

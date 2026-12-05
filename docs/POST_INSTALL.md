@@ -345,6 +345,7 @@ hciconfig -a 2>/dev/null           # nothing
 | 6d | **Add the Waveshare 7inch DSI LCD (C) overlay** (`vc4-kms-dsi-waveshare-panel,7_0_inchC,i2c1`) and ensure `vc4-kms-v3d` | `--no-display-overlay` (r4 / Touch Display 2) |
 | 6e | **Install Waveshare's Brightness app** and the Qt5 libs it needs | `--no-brightness`, `--no-gui` |
 | 6f | **Set the Pi 5 fan curve** — 45/55/65/75 °C at PWM 100/150/200/255 for the Active Cooler and deck fan; see below | `--no-fan-curve` |
+| 6g | **Enable 1-Wire for the DS18B20 case sensor** on GPIO4; see below | `--no-case-temp` |
 | 7 | Set the display rotation | `--rotate left\|right\|inverted\|normal` |
 | 8 | Optionally install the kiosk launcher + autostart | `--kiosk` |
 | 9 | Enable GDM automatic login for the `ktemata` account | `--no-autologin`, `--autologin-user` |
@@ -422,6 +423,7 @@ sudo ./scripts/install_ktemata.sh --strict        # exit 1 if any check failed
 | **Pi model** | model string from `/proc/device-tree/model` | SKIP on non-Pi hardware |
 | **SoC temperature** | 5 samples + actual CPU busy %; PASS < 80 °C | **WARN** ≥ 80/85 °C under load. **FAIL** if ≥ 85 °C while the CPU is idle — that is not the missing cooler |
 | **Pi 5 fan** | `fan1_input` under the `cooling_fan` hwmon | PASS when the firmware detected a fan (0 rpm at idle is fine); **WARN** when there is no tach — check the Active Cooler and splitter |
+| **Case sensor** | DS18B20 at `/sys/bus/w1/devices/28-*/temp` | PASS with a plausible −55…125 °C reading; **SKIP** when no sensor is fitted (BOM 30) |
 | **Throttle flags** | `vcgencmd get_throttled` = `0x0` | **FAIL only on undervoltage** (bits 0/16) — a supply fault. Thermal/clock bits are WARN |
 | **DSI display** | a `card*-DSI-*` connector with `status=connected` | reports the connector (`DSI-1`) and active mode (`1024x600` for the r5 Waveshare, `720x1280` for the TD2) |
 | **I2C devices** | names the UPS Module 3S INA219 at `0x41` | Unknown addresses are only **counted**, not listed. Buses that answer for nearly every address are **ignored** and named |
@@ -532,6 +534,21 @@ cat /sys/devices/platform/cooling_fan/hwmon/*/fan1_input
 cat /sys/devices/platform/cooling_fan/hwmon/*/pwm1
 vcgencmd get_throttled          # 0x0 after a 30 min load
 ```
+
+## Case temperature
+
+The **DS18B20** (BOM 30) sits in free air inside the tray, away from the Pi exhaust: 3.3 V, GND and
+DQ to GPIO4, with a **4.7 kΩ** pull-up from DQ to 3.3 V. The installer enables
+`dtoverlay=w1-gpio,gpiopin=4` by default and skips it on anything that is not a Pi 5;
+`--no-case-temp` opts out. After the reboot the sensor appears as
+`/sys/bus/w1/devices/28-*/temp` in millidegrees:
+
+```bash
+cat /sys/bus/w1/devices/28-*/temp    # 42312 = 42.312 °C
+```
+
+The admin Power box appends `case 42.3 °C` when the sensor answers, and the hardware check reports
+the same reading. It is a monitor, not the fan input: the fan curve remains SoC-driven.
 
 ## Desktop artwork
 
@@ -815,6 +832,7 @@ Mind the disk: the full English Wikipedia `maxi` archive is ~119 GB, Gutenberg `
                        set camera_auto_detect=0 in config.txt (opt-in)
     --no-rtc-charge    do not enable the ML-2020 RTC trickle charge
     --no-fan-curve     do not set the Pi 5 fan curve (keep a custom curve, or no fan)
+    --no-case-temp     do not enable the DS18B20 case sensor 1-Wire bus
     --no-autologin     leave the GDM login screen
     --autologin-user N account to log in automatically (default ktemata)
 -h, --help / -V, --version
@@ -866,6 +884,11 @@ The fan curve edit was tested the same way: a fresh file gets four live lines, a
 byte-identical, existing `fan_temp*` lines are replaced while a commented line is left alone,
 `--no-fan-curve` and a non-Pi 5 model leave the file untouched, and a dry run changes nothing. It
 has not yet been run on the Pi 5 with the fans fitted.
+
+The case sensor overlay edit was tested on synthetic `config.txt` copies: a fresh file gets one
+`dtoverlay=w1-gpio,gpiopin=4`, a second run is byte-identical, a bare `w1-gpio` or `gpiopin=4` is
+recognised, another pin is left alone with a warning, and `--no-case-temp`, a non-Pi 5 model and a
+dry run leave the file untouched.
 
 The display overlay edit was tested on synthetic `config.txt` files: a commented `vc4-kms-v3d`
 with `,cma-256` is uncommented in place, a missing one is inserted before the panel overlay, an
