@@ -12,6 +12,7 @@ existing user's password.
 sudo ./scripts/install_ktemata.sh                  # update, install Kiwix, enable the service
 sudo ./scripts/install_ktemata.sh --rotate left    # + turn the Touch Display 2 90° left
 sudo ./scripts/install_ktemata.sh --sample         # + fetch one small ZIM to test with
+sudo ./scripts/install_ktemata.sh --custom-index scripts/kiwix-index.html
 ./scripts/install_ktemata.sh --dry-run             # show the commands, change nothing
 ```
 
@@ -91,6 +92,21 @@ Without a credentials file it refuses to bind beyond `127.0.0.1`.
 If the optional [offline AI](OFFLINE_AI.md) is installed and indexed, the page also has an
 **Ask** form that answers from the documents under `/var/lib/kiwix` and the library directories,
 or from a selected KiwixRAG-indexed ZIM.
+
+## Custom Kiwix landing page (optional)
+
+The stock Kiwix welcome page can be replaced with a Ktemata-branded library page. The page is
+self-contained: it reads `/catalog/v2/entries`, lists the books, and filters titles, summaries,
+languages and tags in the browser. It has no external assets, so it works on the offline device.
+
+```bash
+sudo ./scripts/install_ktemata.sh --custom-index scripts/kiwix-index.html
+```
+
+The installer copies the file to `/usr/local/share/ktemata/kiwix-index.html` and starts
+`kiwix-serve` with `--customIndex=...`; restart `kiwix.service` (or re-run the installer) after
+changing it. `--no-custom-index` returns to the stock page. The option is ignored with
+`--library nomad`, which serves its own Kiwix container.
 
 ## Offline AI (optional)
 
@@ -338,7 +354,7 @@ hciconfig -a 2>/dev/null           # nothing
 | 3 | **System update**: `apt-get update` then a non-interactive `full-upgrade` (keeps existing conffiles) | `--no-update` |
 | 4 | Install `kiwix-tools`, `curl`, `ca-certificates`, Git, Python venv/pip for Ktemata Reader, `i2c-tools` for the hardware report and `util-linux-extra` (provides `hwclock` on Debian 12+) | `--no-gui` skips the reader prerequisites; `--library nomad` skips Kiwix packages |
 | 5 | Create `/srv/kiwix/zim` and the `kiwix` system user | `--library nomad` skips this |
-| 6 | Write and enable `kiwix.service` (`kiwix-serve` on :8080) | `--no-service`; `--library nomad` skips it |
+| 6 | Write and enable `kiwix.service` (`kiwix-serve` on :8080); optionally install a custom welcome page | `--no-service`; `--custom-index FILE`; `--library nomad` skips it |
 | 6a | Write and enable `ktemata-admin.service` — the library admin on :8081, plus a **Ktemata Admin** desktop shortcut — see above | `--no-admin`; `--library nomad` and `--no-service` skip it |
 | 6b | Clone/update **Ktemata Reader**, install it in the desktop user's environment, and replace the old browser shortcut with **Ktemata Reader** on the desktop | `--no-gui` skips it; works with host and NOMAD libraries |
 | 6c | **Write and enable `ktemata-artwork.service`**: wallpaper + boot splash at `graphical.target` — see [ARTWORK.md](ARTWORK.md) | `--no-artwork` |

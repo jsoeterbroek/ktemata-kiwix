@@ -1,0 +1,406 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<link type="root" href="{{root}}">
+<title>Ktemata Library</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #151b21;
+  --panel: #1f2830;
+  --panel-2: #182027;
+  --fg: #f2ebe0;
+  --muted: #a9b2bb;
+  --accent: #c99a63;
+  --accent-soft: #8a6234;
+  --line: #2f3a45;
+  --good: #7fae7a;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --bg: #f5f1e9;
+    --panel: #fffdf8;
+    --panel-2: #ece5d8;
+    --fg: #20272d;
+    --muted: #68737c;
+    --accent: #8a5a2b;
+    --accent-soft: #b07a42;
+    --line: #d8cfc0;
+    --good: #4e7b4a;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  background:
+    radial-gradient(circle at 12% 0%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 34rem),
+    var(--bg);
+  color: var(--fg);
+  font: 1rem/1.55 "Liberation Sans", "Helvetica Neue", Arial, sans-serif;
+}
+a { color: inherit; }
+button, input { font: inherit; }
+.top {
+  max-width: 78rem;
+  margin: 0 auto;
+  padding: 1.25rem 1.5rem 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.brand { display: flex; align-items: center; gap: .8rem; min-width: 0; }
+.mark { width: 2.6rem; height: 2.6rem; flex: 0 0 auto; color: var(--accent); }
+.wordmark { display: block; font-weight: 700; letter-spacing: .18em; font-size: .95rem; }
+.tagline { display: block; color: var(--muted); font-size: .72rem; letter-spacing: .07em; }
+.top-actions { display: flex; align-items: center; gap: .8rem; color: var(--muted); font-size: .78rem; }
+.top-actions a { text-decoration: none; border-bottom: 1px solid var(--line); padding-bottom: .1rem; }
+.top-actions a:hover { color: var(--accent); border-color: var(--accent); }
+main { max-width: 78rem; margin: 0 auto; padding: 3.2rem 1.5rem 4rem; }
+.hero { max-width: 52rem; }
+.eyebrow { margin: 0 0 .6rem; color: var(--accent); font-size: .72rem; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; }
+h1 { margin: 0; font-size: clamp(2.1rem, 6vw, 4.3rem); line-height: 1.02; letter-spacing: -.045em; font-weight: 700; }
+.lede { max-width: 44rem; margin: 1rem 0 1.8rem; color: var(--muted); font-size: 1.08rem; }
+.searchbar {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  max-width: 42rem;
+  padding: .55rem .7rem .55rem 1rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: .85rem;
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--fg) 6%, transparent) inset;
+}
+.searchbar:focus-within { border-color: var(--accent-soft); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+.search-icon { width: 1.1rem; height: 1.1rem; color: var(--muted); flex: 0 0 auto; }
+.searchbar input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--fg);
+}
+.searchbar input::placeholder { color: var(--muted); opacity: .8; }
+.clear {
+  border: 0;
+  background: var(--panel-2);
+  color: var(--muted);
+  border-radius: .4rem;
+  padding: .25rem .45rem;
+  cursor: pointer;
+  display: none;
+}
+.clear:hover { color: var(--fg); }
+.stats { display: flex; flex-wrap: wrap; gap: .5rem 1.2rem; margin: 1rem 0 0; color: var(--muted); font-size: .82rem; }
+.stats strong { color: var(--fg); font-weight: 600; }
+.results-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; margin: 3.3rem 0 1rem; border-bottom: 1px solid var(--line); padding-bottom: .7rem; }
+.results-head h2 { margin: 0; color: var(--accent); font-size: .74rem; letter-spacing: .16em; text-transform: uppercase; }
+.results-head span { color: var(--muted); font-size: .78rem; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(15.5rem, 1fr)); gap: 1rem; }
+.book {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  overflow: hidden;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: .75rem;
+  text-decoration: none;
+  transition: transform .14s ease, border-color .14s ease, background .14s ease;
+}
+.book:hover, .book:focus-visible { transform: translateY(-2px); border-color: var(--accent-soft); background: var(--panel-2); outline: 0; }
+.cover {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 8.4rem;
+  overflow: hidden;
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--accent) 28%, var(--panel-2)), var(--panel-2) 68%);
+  border-bottom: 1px solid var(--line);
+}
+.cover img { width: 100%; height: 8.4rem; object-fit: contain; padding: 1.4rem; background: transparent; }
+.cover .monogram { color: var(--accent); font-size: 2.2rem; font-weight: 700; letter-spacing: -.06em; opacity: .85; }
+.book-body { display: flex; flex-direction: column; gap: .55rem; padding: 1rem 1.05rem 1.1rem; flex: 1; }
+.book h3 { margin: 0; font-size: 1.02rem; line-height: 1.25; letter-spacing: -.01em; }
+.book p { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; margin: 0; color: var(--muted); font-size: .84rem; line-height: 1.45; }
+.book-meta { display: flex; flex-wrap: wrap; gap: .35rem .55rem; margin-top: auto; padding-top: .35rem; color: var(--muted); font-size: .7rem; }
+.chip { border: 1px solid var(--line); border-radius: 999px; padding: .1rem .45rem; white-space: nowrap; }
+.chip.lang { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 38%, var(--line)); }
+.notice { padding: 2.2rem 1rem; border: 1px dashed var(--line); border-radius: .75rem; color: var(--muted); text-align: center; }
+.notice strong { display: block; color: var(--fg); margin-bottom: .35rem; }
+.notice.error strong { color: #e09a72; }
+.footer { max-width: 78rem; margin: 0 auto; padding: 0 1.5rem 2.5rem; color: var(--muted); font-size: .76rem; display: flex; flex-wrap: wrap; gap: .4rem 1rem; justify-content: space-between; }
+.footer a { color: var(--accent); text-decoration: none; }
+.footer a:hover { text-decoration: underline; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+@media (max-width: 540px) {
+  .top { padding: 1rem 1rem 0; }
+  main { padding: 2.3rem 1rem 3rem; }
+  .footer { padding: 0 1rem 2rem; }
+  .top-actions { font-size: 0; }
+  .top-actions a { font-size: .75rem; }
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <svg class="mark" viewBox="0 0 64 64" aria-hidden="true">
+      <rect x="1" y="1" width="62" height="62" rx="14" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-width="2"/>
+      <path d="M16 18h12a7 7 0 0 1 7 7v25H23a7 7 0 0 1-7-7z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M48 18H36a7 7 0 0 0-7 7v25h12a7 7 0 0 0 7-7z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-opacity=".55"/>
+    </svg>
+    <div>
+      <span class="wordmark">KTEMATA</span>
+      <span class="tagline">κτῆμα ἐς ἀεί · offline library</span>
+    </div>
+  </div>
+  <div class="top-actions">
+    <a href="{{root}}/catalog/v2/entries?count=-1">Catalog</a>
+  </div>
+</header>
+
+<main>
+  <section class="hero" aria-labelledby="library-title">
+    <p class="eyebrow">Local collection</p>
+    <h1 id="library-title">The library<br>stays here.</h1>
+    <p class="lede">Wikipedia, maps, books and manuals — served from this device, with no network and no account. Search the collection, then open a volume.</p>
+    <form class="searchbar" role="search" id="search-form">
+      <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <label class="sr-only" for="search">Search the library</label>
+      <input id="search" type="search" placeholder="Search titles, subjects, tags…" autocomplete="off" spellcheck="false">
+      <button class="clear" id="clear" type="button" aria-label="Clear search">×</button>
+    </form>
+    <p class="stats"><span><strong id="total">—</strong> volumes</span><span><strong id="filtered">—</strong> shown</span><span id="storage">—</span></p>
+  </section>
+
+  <section aria-labelledby="results-title">
+    <div class="results-head">
+      <h2 id="results-title">Collection</h2>
+      <span id="results-note">reading the catalog…</span>
+    </div>
+    <div class="grid" id="books" aria-live="polite">
+      <div class="notice" id="notice"><strong>Opening the catalog…</strong>Reading the local library index.</div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <span>Ktemata · offline knowledge, kept close.</span>
+  <span><a href="https://kiwix.org" rel="noopener">Kiwix</a> · <a href="{{root}}/catalog/v2/entries?count=-1">OPDS catalog</a></span>
+</footer>
+
+<script>
+(() => {
+  'use strict';
+  const rootLink = document.querySelector('link[type="root"]');
+  const root = (rootLink?.getAttribute('href') || '').replace(/\/+$/, '');
+  const catalogUrl = `${root}/catalog/v2/entries?count=-1`;
+  const grid = document.getElementById('books');
+  const notice = document.getElementById('notice');
+  const totalEl = document.getElementById('total');
+  const filteredEl = document.getElementById('filtered');
+  const storageEl = document.getElementById('storage');
+  const resultsNote = document.getElementById('results-note');
+  const search = document.getElementById('search');
+  const clear = document.getElementById('clear');
+  const form = document.getElementById('search-form');
+  const state = { books: [], query: '' };
+
+  const text = (node, selector) => node.querySelector(selector)?.textContent?.trim() || '';
+  const link = (node, selector) => node.querySelector(selector)?.getAttribute('href') || '';
+  const resolve = (href) => {
+    if (!href) return '';
+    try { return new URL(href, document.baseURI).href; } catch { return href; }
+  };
+  const humanSize = (bytes) => {
+    const n = Number(bytes);
+    if (!Number.isFinite(n) || n <= 0) return '';
+    const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+    const i = Math.min(Math.floor(Math.log(n) / Math.log(1024)), units.length - 1);
+    const value = n / (1024 ** i);
+    return `${value >= 10 ? value.toFixed(0) : value.toFixed(1)} ${units[i]}`;
+  };
+  const langName = (code) => {
+    const names = { eng: 'English', fra: 'French', deu: 'German', spa: 'Spanish', ita: 'Italian', nld: 'Dutch', por: 'Portuguese', rus: 'Russian', ara: 'Arabic', zho: 'Chinese', jpn: 'Japanese', hin: 'Hindi', ben: 'Bengali', tur: 'Turkish', pol: 'Polish', ukr: 'Ukrainian', swe: 'Swedish', nor: 'Norwegian', dan: 'Danish', fin: 'Finnish', ces: 'Czech', ell: 'Greek', heb: 'Hebrew', ind: 'Indonesian', vie: 'Vietnamese', kor: 'Korean', fas: 'Persian', urd: 'Urdu', tam: 'Tamil', tel: 'Telugu', mar: 'Marathi', guj: 'Gujarati', kan: 'Kannada', mal: 'Malayalam', sin: 'Sinhala', tha: 'Thai' };
+    return names[code] || code.toUpperCase();
+  };
+  const initials = (title) => (title.match(/[A-Za-z0-9]+/g) || []).slice(0, 2).map((part) => part[0]).join('').toUpperCase() || 'KT';
+
+  function parseBook(entry) {
+    const contentHref = link(entry, 'link[type="text/html"]')
+      || link(entry, 'link[rel="http://opds-spec.org/acquisition/open-access"]');
+    const download = entry.querySelector('link[type="application/x-zim"], link[type="application/metalink4+xml"]');
+    const thumb = entry.querySelector('link[rel="http://opds-spec.org/image/thumbnail"]');
+    const title = text(entry, 'title') || text(entry, 'id') || 'Untitled';
+    const summary = text(entry, 'summary');
+    const language = (text(entry, 'language').split(',')[0] || '').trim();
+    const tags = (text(entry, 'tags') || '').split(';').map((tag) => tag.trim()).filter((tag) => tag && !tag.startsWith('_'));
+    return {
+      title,
+      summary,
+      language,
+      tags,
+      href: resolve(contentHref),
+      thumb: thumb ? resolve(thumb.getAttribute('href')) : '',
+      size: download ? humanSize(download.getAttribute('length')) : ''
+    };
+  }
+
+  function matches(book) {
+    if (!state.query) return true;
+    const haystack = [book.title, book.summary, book.language, ...book.tags].join(' ').toLowerCase();
+    return haystack.includes(state.query);
+  }
+
+  function card(book) {
+    const a = document.createElement('a');
+    a.className = 'book';
+    a.href = book.href || '#';
+    if (!book.href) a.setAttribute('aria-disabled', 'true');
+
+    const cover = document.createElement('div');
+    cover.className = 'cover';
+    if (book.thumb) {
+      const img = document.createElement('img');
+      img.src = book.thumb;
+      img.alt = '';
+      img.loading = 'lazy';
+      img.addEventListener('error', () => {
+        img.remove();
+        cover.replaceChildren();
+        const fallback = document.createElement('span');
+        fallback.className = 'monogram';
+        fallback.textContent = initials(book.title);
+        cover.append(fallback);
+      }, { once: true });
+      cover.append(img);
+    } else {
+      const span = document.createElement('span');
+      span.className = 'monogram';
+      span.textContent = initials(book.title);
+      cover.append(span);
+    }
+
+    const body = document.createElement('div');
+    body.className = 'book-body';
+    const h3 = document.createElement('h3');
+    h3.textContent = book.title;
+    body.append(h3);
+    if (book.summary) {
+      const p = document.createElement('p');
+      p.textContent = book.summary;
+      body.append(p);
+    }
+    const meta = document.createElement('div');
+    meta.className = 'book-meta';
+    if (book.language) {
+      const chip = document.createElement('span');
+      chip.className = 'chip lang';
+      chip.textContent = book.language.toUpperCase();
+      chip.title = langName(book.language);
+      meta.append(chip);
+    }
+    if (book.size) {
+      const chip = document.createElement('span');
+      chip.className = 'chip';
+      chip.textContent = book.size;
+      meta.append(chip);
+    }
+    for (const tag of book.tags.slice(0, 2)) {
+      const chip = document.createElement('span');
+      chip.className = 'chip';
+      chip.textContent = tag;
+      meta.append(chip);
+    }
+    body.append(meta);
+    a.append(cover, body);
+    return a;
+  }
+
+  function render() {
+    const shown = state.books.filter(matches);
+    filteredEl.textContent = String(shown.length);
+    resultsNote.textContent = state.query ? `filtered by “${state.query}”` : 'all volumes';
+    grid.replaceChildren();
+    if (!shown.length) {
+      const empty = document.createElement('div');
+      empty.className = 'notice';
+      const strong = document.createElement('strong');
+      strong.textContent = state.books.length ? 'No volume matches.' : 'The library is empty.';
+      empty.append(strong);
+      empty.append(document.createTextNode(state.books.length ? 'Try a different title, subject or tag.' : 'Add a ZIM archive in the library admin, then rebuild the index.'));
+      grid.append(empty);
+      return;
+    }
+    const fragment = document.createDocumentFragment();
+    for (const book of shown) fragment.append(card(book));
+    grid.append(fragment);
+  }
+
+  async function load() {
+    try {
+      const response = await fetch(catalogUrl, { headers: { Accept: 'application/atom+xml' } });
+      if (!response.ok) throw new Error(`catalog returned ${response.status}`);
+      const xml = new DOMParser().parseFromString(await response.text(), 'application/xml');
+      if (xml.querySelector('parsererror')) throw new Error('the catalog is not valid XML');
+      state.books = [...xml.querySelectorAll('entry')].map(parseBook).sort((a, b) => a.title.localeCompare(b.title));
+      const totalBytes = [...xml.querySelectorAll('link[type="application/x-zim"]')].reduce((sum, node) => sum + (Number(node.getAttribute('length')) || 0), 0);
+      totalEl.textContent = String(state.books.length);
+      storageEl.textContent = totalBytes ? humanSize(totalBytes) : '';
+      render();
+    } catch (error) {
+      totalEl.textContent = '0';
+      filteredEl.textContent = '0';
+      resultsNote.textContent = 'catalog unavailable';
+      grid.replaceChildren();
+      const box = document.createElement('div');
+      box.className = 'notice error';
+      const strong = document.createElement('strong');
+      strong.textContent = 'The catalog could not be read.';
+      box.append(strong);
+      box.append(document.createTextNode('Check that kiwix-serve is running and that the library index exists.'));
+      grid.append(box);
+      console.error(error);
+    }
+  }
+
+  form.addEventListener('submit', (event) => event.preventDefault());
+  search.addEventListener('input', () => {
+    state.query = search.value.trim().toLowerCase();
+    clear.style.display = state.query ? 'inline-block' : 'none';
+    render();
+  });
+  clear.addEventListener('click', () => {
+    search.value = '';
+    state.query = '';
+    clear.style.display = 'none';
+    search.focus();
+    render();
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === '/' && document.activeElement !== search) {
+      event.preventDefault();
+      search.focus();
+    }
+    if (event.key === 'Escape' && document.activeElement === search) {
+      search.value = '';
+      state.query = '';
+      clear.style.display = 'none';
+      render();
+    }
+  });
+  load();
+})();
+</script>
+</body>
+</html>
