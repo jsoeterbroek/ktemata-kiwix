@@ -99,9 +99,10 @@ The host install uses a Ktemata-branded library page by default. The page is sel
 reads `/catalog/v2/entries`, lists the books, and filters titles, summaries, languages and tags in
 the browser. It has no external assets, so it works on the offline device.
 
-![Ktemata custom Kiwix landing page](media/kiwix-index.png)
+![Ktemata custom Kiwix landing page on the Pi](media/kiwix-index.png)
 
-*Preview with a four-archive mock library; the page lists the device's real Kiwix catalog.*
+*Live on the Pi with the 432-volume library; the page reads the device catalog through
+`/catalog/v2/entries`.*
 
 The installer copies the page to `/usr/local/share/ktemata/kiwix-index.html` and starts
 `kiwix-serve` with `--customIndex=...`; it restarts `kiwix.service` after rewriting the unit, so a
