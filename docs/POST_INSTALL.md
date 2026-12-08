@@ -99,6 +99,10 @@ The stock Kiwix welcome page can be replaced with a Ktemata-branded library page
 self-contained: it reads `/catalog/v2/entries`, lists the books, and filters titles, summaries,
 languages and tags in the browser. It has no external assets, so it works on the offline device.
 
+![Ktemata custom Kiwix landing page](media/kiwix-index.png)
+
+*Preview with a four-archive mock library; the page lists the device's real Kiwix catalog.*
+
 ```bash
 sudo ./scripts/install_ktemata.sh --custom-index scripts/kiwix-index.html
 ```
