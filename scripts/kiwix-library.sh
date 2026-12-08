@@ -10,8 +10,9 @@ fi
 dir=$1
 xml=$2
 cache="$xml.inputs.sha256"
-manifest="$cache.manifest"
-tmp="$xml.tmp"
+manifest="$cache.manifest.$$"
+tmp="$xml.tmp.$$"
+cache_tmp="$cache.tmp.$$"
 
 set --
 for z in "$dir"/*.zim; do
@@ -20,12 +21,12 @@ done
 
 # An empty library must not keep serving an XML left over from removed archives.
 if [ "$#" -eq 0 ]; then
-    rm -f "$xml" "$cache" "$tmp"
+    rm -f "$xml" "$cache" "$tmp" "$xml.tmp"
     printf 'No ZIM files in %s; library XML cleared\n' "$dir"
     exit 0
 fi
 
-trap 'rm -f "$manifest" "$tmp" "$cache.tmp"' EXIT HUP INT TERM
+trap 'rm -f "$manifest" "$tmp" "$cache_tmp"' EXIT HUP INT TERM
 
 # Full content hashes would read every archive on every start. Paths, sizes and mtimes catch
 # additions, removals and normal replacements without reading the ZIM payloads.
@@ -50,7 +51,7 @@ for z in "$@"; do
     kiwix-manage "$tmp" add "$z"
 done
 mv "$tmp" "$xml"
-printf '%s\n' "$fingerprint" >"$cache.tmp"
-mv "$cache.tmp" "$cache"
+printf '%s\n' "$fingerprint" >"$cache_tmp"
+mv "$cache_tmp" "$cache"
 chmod 0644 "$xml" "$cache"
 printf 'library.xml rebuilt: %d ZIM archive(s)\n' "$#"
