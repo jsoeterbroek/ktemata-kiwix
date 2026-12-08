@@ -244,11 +244,23 @@ h1 { margin: 0; font-size: clamp(2.1rem, 6vw, 4.3rem); line-height: 1.02; letter
     const title = text(entry, 'title') || text(entry, 'id') || 'Untitled';
     const summary = text(entry, 'summary');
     const language = (text(entry, 'language').split(',')[0] || '').trim();
-    const tags = (text(entry, 'tags') || '').split(';').map((tag) => tag.trim()).filter((tag) => tag && !tag.startsWith('_'));
+    const rawTags = (text(entry, 'tags') || '').split(';').map((tag) => tag.trim()).filter(Boolean);
+    // libkiwix hides `_`-prefixed tags, including `_category:`, from its book
+    // cards; it exposes the category in its own element. Fall back to the tag
+    // for catalogs that omit that element.
+    const rawCategory = text(entry, 'category')
+      || (rawTags.find((tag) => tag.toLowerCase().startsWith('_category:')) || '').slice('_category:'.length);
+    const category = rawCategory.trim().replace(/_/g, ' ');
+    const tags = [...new Set(
+      rawTags.filter((tag) => !tag.startsWith('_'))
+        .map((tag) => tag.replace(/_/g, ' '))
+        .filter((tag) => tag !== category)
+    )];
     return {
       title,
       summary,
       language,
+      category,
       tags,
       href: resolve(contentHref),
       thumb: thumb ? resolve(thumb.getAttribute('href')) : '',
@@ -258,7 +270,7 @@ h1 { margin: 0; font-size: clamp(2.1rem, 6vw, 4.3rem); line-height: 1.02; letter
 
   function matches(book) {
     if (!state.query) return true;
-    const haystack = [book.title, book.summary, book.language, ...book.tags].join(' ').toLowerCase();
+    const haystack = [book.title, book.summary, book.language, book.category, ...book.tags].join(' ').toLowerCase();
     return haystack.includes(state.query);
   }
 
@@ -314,6 +326,12 @@ h1 { margin: 0; font-size: clamp(2.1rem, 6vw, 4.3rem); line-height: 1.02; letter
       const chip = document.createElement('span');
       chip.className = 'chip';
       chip.textContent = book.size;
+      meta.append(chip);
+    }
+    if (book.category) {
+      const chip = document.createElement('span');
+      chip.className = 'chip';
+      chip.textContent = book.category;
       meta.append(chip);
     }
     for (const tag of book.tags.slice(0, 2)) {

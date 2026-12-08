@@ -96,8 +96,8 @@ or from a selected KiwixRAG-indexed ZIM.
 ## Kiwix landing page
 
 The host install uses a Ktemata-branded library page by default. The page is self-contained: it
-reads `/catalog/v2/entries`, lists the books, and filters titles, summaries, languages and tags in
-the browser. It has no external assets, so it works on the offline device.
+reads `/catalog/v2/entries`, lists the books, and filters titles, summaries, languages,
+categories and tags in the browser. It has no external assets, so it works on the offline device.
 
 ![Ktemata custom Kiwix landing page on the Pi](media/kiwix-index.png)
 
