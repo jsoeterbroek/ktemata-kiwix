@@ -249,9 +249,18 @@ def zim_ai_status(cfg, name):
     """Index state read from the archive's index directory; builds happen off-device."""
     path = zim_path(cfg, name)
     index = zim_ai_index_path(cfg, name)
+    metadata = os.path.join(index, "metadata.json")
+    indexed = os.path.isfile(metadata)
+    stale = False
+    if indexed:
+        try:
+            stale = os.path.getmtime(path) > os.path.getmtime(metadata)
+        except OSError:
+            stale = True
     return {
         "name": name,
-        "indexed": os.path.isfile(os.path.join(index, "metadata.json")),
+        "indexed": indexed,
+        "stale": stale,
         "index": index,
         "size": os.path.getsize(path) if os.path.isfile(path) else 0,
     }

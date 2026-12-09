@@ -678,6 +678,39 @@ def kiwixrag_paths(cfg: dict[str, str]) -> tuple[str, str, str, str]:
     )
 
 
+def zim_fingerprint(zim: str) -> str:
+    """The fingerprint the indexer records in metadata.json: md5 of the first MiB plus the size."""
+    with open(zim, "rb") as handle:
+        head = handle.read(1024 * 1024)
+    return hashlib.md5(head + str(os.path.getsize(zim)).encode()).hexdigest()[:16]
+
+
+def index_fingerprint_state(zim: str) -> dict[str, bool]:
+    """Presence of an index and whether its recorded fingerprint still matches the archive."""
+    metadata_path = os.path.join(kiwixrag_index_path(zim), "metadata.json")
+    if not os.path.isfile(metadata_path):
+        return {"indexed": False, "stale": False}
+    try:
+        with open(metadata_path, encoding="utf-8") as handle:
+            recorded = str(json.load(handle).get("zim_hash") or "")
+        stale = bool(recorded) and recorded != zim_fingerprint(zim)
+    except (OSError, ValueError):
+        stale = True
+    return {"indexed": True, "stale": stale}
+
+
+def index_mtime_state(zim: str) -> dict[str, bool]:
+    """Cheap bulk check: an archive written after its index metadata predates the index."""
+    metadata_path = os.path.join(kiwixrag_index_path(zim), "metadata.json")
+    if not os.path.isfile(metadata_path):
+        return {"indexed": False, "stale": False}
+    try:
+        stale = os.path.getmtime(zim) > os.path.getmtime(metadata_path)
+    except OSError:
+        stale = True
+    return {"indexed": True, "stale": stale}
+
+
 def kiwixrag_index_path(zim: str) -> str:
     zim = os.path.abspath(zim)
     digest = hashlib.md5(zim.encode("utf-8")).hexdigest()[:8]
@@ -741,6 +774,7 @@ def cmd_zim_index(args: argparse.Namespace, cfg: dict[str, str]) -> int:
 
     rows = []
     for zim in zims:
+        state = index_fingerprint_state(zim)
         result = subprocess.run(
             [venv_python, query_helper, "--zim", zim, "--status", "--json"],
             capture_output=True,
@@ -749,11 +783,26 @@ def cmd_zim_index(args: argparse.Namespace, cfg: dict[str, str]) -> int:
         )
         if result.returncode == 0:
             data = json.loads(result.stdout)
-            rows.append({"zim": zim, "indexed": True, "chunks": data.get("chunks", 0), "index": data.get("index")})
+            rows.append(
+                {
+                    "zim": zim,
+                    "indexed": True,
+                    "stale": state["stale"],
+                    "chunks": data.get("chunks", 0),
+                    "index": data.get("index"),
+                }
+            )
         elif result.returncode == 2:
-            rows.append({"zim": zim, "indexed": False})
+            rows.append({"zim": zim, "indexed": False, "stale": False})
         else:
-            rows.append({"zim": zim, "indexed": False, "error": (result.stderr or result.stdout).strip()})
+            rows.append(
+                {
+                    "zim": zim,
+                    "indexed": False,
+                    "stale": False,
+                    "error": (result.stderr or result.stdout).strip(),
+                }
+            )
 
     if args.json:
         print(json.dumps({"zims": rows}))
@@ -761,7 +810,8 @@ def cmd_zim_index(args: argparse.Namespace, cfg: dict[str, str]) -> int:
     for row in rows:
         name = os.path.basename(row["zim"])
         if row["indexed"]:
-            print(f"{name}: {row['chunks']} chunk(s) in {row['index']}")
+            note = " [stale: built for a different archive; rebuild with Alexandria]" if row["stale"] else ""
+            print(f"{name}: {row['chunks']} chunk(s) in {row['index']}{note}")
         else:
             print(f"{name}: not indexed" + (f" ({row['error']})" if row.get("error") else ""))
     print("build an index off-device: alexandria --rag FILE (see Alexandria's make rag)")
@@ -791,6 +841,13 @@ def cmd_zim_ask(args: argparse.Namespace, cfg: dict[str, str]) -> int:
                 "build one with: sudo ktemata-ai zim-index --zim FILE"
             )
 
+    for zim in selected:
+        if index_fingerprint_state(zim).get("stale"):
+            eprint(
+                f"warning: the index for {os.path.basename(zim)} was built for a different "
+                "archive; rebuild it with Alexandria and copy it in"
+            )
+
     top = args.top or config_int(cfg, "AI_ZIM_TOP_K", 6, 1)
     command = [venv_python, helper]
     for zim in selected:
@@ -817,8 +874,8 @@ def cmd_zim_ask(args: argparse.Namespace, cfg: dict[str, str]) -> int:
         die("KiwixRAG returned invalid JSON")
     chunks = data.get("chunks") or []
     if not chunks:
-        die("the selected KiwixRAG indexes returned no chunks; rebuild one with "
-            "sudo ktemata-ai zim-index --zim FILE --rebuild")
+        die("the selected KiwixRAG indexes returned no chunks; rebuild the index with "
+            "Alexandria (make rag ZIM=FILE) and copy it in")
 
     context = "\n\n".join(
         f"[{index}] {chunk.get('title', 'Untitled')} — {chunk.get('zim', '')} "
@@ -881,14 +938,17 @@ def cmd_status(args: argparse.Namespace, cfg: dict[str, str]) -> int:
     zim_home = os.path.abspath(os.path.expanduser(cfg["AI_ZIM_HOME"]))
     zims = sorted(glob(os.path.join(zim_home, "*.zim")))
     zim_model = cfg.get("AI_ZIM_MODEL") or cfg["AI_MODEL"]
-    indexed = [
-        {
-            "name": os.path.basename(zim),
-            "index": kiwixrag_index_path(zim),
-            "indexed": os.path.isfile(os.path.join(kiwixrag_index_path(zim), "metadata.json")),
-        }
-        for zim in zims
-    ]
+    indexed = []
+    for zim in zims:
+        state = index_mtime_state(zim)
+        indexed.append(
+            {
+                "name": os.path.basename(zim),
+                "index": kiwixrag_index_path(zim),
+                "indexed": state["indexed"],
+                "stale": state["stale"],
+            }
+        )
     payload = {
         "installed": True,
         "db": db_path,

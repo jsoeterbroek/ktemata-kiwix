@@ -239,7 +239,9 @@ ktemata-ai zim-index --json
 ```
 
 The admin's **AI index** column shows the same state, read from `metadata.json`; there is no build
-button. Portability rests on two fixed points: the collection is always `kiwix_chunks`, and
+button. A replaced archive makes its index **stale**: `zim-index` compares the fingerprint the
+indexer recorded, `zim-ask` warns, and the admin badge turns **Stale** (cheap mtime check). Rebuild
+and copy again. Portability rests on two fixed points: the collection is always `kiwix_chunks`, and
 Alexandria pins `chromadb` to the version the device runs. Scanned PDFs without a text layer
 contribute no chunks. `--rag-match`, `--rag-match-text` and `--rag-limit` select a subset, which
 replaces the archive's index with the selected entries only.

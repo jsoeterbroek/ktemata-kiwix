@@ -338,7 +338,10 @@ function renderIndex(index, zims) {
 
 function aiStateFor(zim) {
   const state = ui.aiStates.get(zim.name);
-  return { indexed: Boolean(zim.ai_indexed) || Boolean(state?.indexed) };
+  return {
+    indexed: Boolean(zim.ai_indexed) || Boolean(state?.indexed),
+    stale: Boolean(state?.stale),
+  };
 }
 
 function sortValue(zim, key) {
@@ -411,6 +414,10 @@ function renderTable(zims) {
       aiTone = 'bad';
       aiText = 'Unavailable';
       aiTitle = 'KiwixRAG is not installed — run install_ai.sh';
+    } else if (state.stale) {
+      aiText = 'Stale';
+      aiTitle =
+        'The archive changed after its index was built — rebuild it with Alexandria and copy it in';
     } else if (state.indexed) {
       aiTone = 'ok';
       aiText = 'Indexed';
@@ -828,8 +835,7 @@ async function refreshAiStatus() {
         zim.name,
         {
           indexed: Boolean(zim.indexed),
-          active: Boolean(zim.active),
-          failed: Boolean(zim.failed),
+          stale: Boolean(zim.stale),
         },
       ]),
     );
