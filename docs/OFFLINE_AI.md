@@ -226,7 +226,10 @@ index beside the archive. It reads articles directly with `zimdump`, so it does 
 
 Articles are chunked at 500 characters with 50-character overlap and embedded in batches of
 100 chunks. Enumerating through `zimdump` also handles book ZIMs whose articles live outside
-namespace `A`; only `text/html` and `text/plain` entries are indexed.
+namespace `A`. `text/html`, `text/plain` and `application/pdf` entries are indexed: PDF bytes are
+streamed from `zimdump` into `pdftotext -layout` (from `poppler-utils`) before chunking, so a text
+layer inside a PDF attachment in a ZIM — a garden manual, a field guide — becomes searchable like
+any article. Scanned PDFs without a text layer contribute nothing.
 
 The upstream `kiwix_chat.py --build-index` path is not used: it expects `sitemap.xml` from
 `kiwix-serve` (current builds return 404 for a single archive) and a server on `:8081`, which the
@@ -372,8 +375,10 @@ the isolated box. `--no-models` skips the warm-up but does not remove an existin
   ZIM directory writable.
 - The model can be wrong. Both prompts restrict it to the retrieved sources and print them; always
   check the cited document path or ZIM article/chunk for a factual answer.
-- Large PDFs and OCR-free scans produce poor document text. A ZIM with no readable text entries
-  produces an empty KiwixRAG index; inspect it with `zimdump info` / `zimdump list --details`.
+- PDFs are indexed through `pdftotext`; OCR-free scans have no text layer and contribute no
+  chunks. A ZIM with no readable text entries produces an empty KiwixRAG index; inspect it with
+  `zimdump info` / `zimdump list --details`. An index built before PDF support existed needs
+  `sudo ktemata-ai zim-index --zim FILE --rebuild` before its PDFs can be cited.
 - KiwixRAG's deduplication is per article in its own retriever; `zim-ask` uses the raw
   distance-ranked top-k so a single large article still contributes several chunks.
 
