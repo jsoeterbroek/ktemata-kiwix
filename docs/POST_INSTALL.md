@@ -288,7 +288,7 @@ sudo ./scripts/install_ktemata.sh --no-wifi-switch   # do not install it
 
 ## Desktop icons
 
-All Ktemata desktop icons (Reader, Wi-Fi, Admin) are executable `.desktop` entries. PCManFM/libfm
+All Ktemata desktop icons (Reader, Library, Wi-Fi, Admin) are executable `.desktop` entries. PCManFM/libfm
 still shows **Execute / Execute in Terminal / Open** unless `quick_exec=1` is set, so the installer
 writes it under `[config]` in the desktop user's `~/.config/libfm/libfm.conf`. Other keys are
 preserved, and the change is idempotent.
@@ -354,11 +354,11 @@ hciconfig -a 2>/dev/null           # nothing
 | 1 | Platform check: Debian/Ubuntu derivative, warns on untested arch | — |
 | 2 | **Hardware checks** — see below; runs *before* anything is changed | `--no-hwtest`, `--hwtest-only`, `--strict` |
 | 3 | **System update**: `apt-get update` then a non-interactive `full-upgrade` (keeps existing conffiles) | `--no-update` |
-| 4 | Install `kiwix-tools`, `curl`, `ca-certificates`, Git, Python venv/pip for Ktemata Reader, `i2c-tools` for the hardware report and `util-linux-extra` (provides `hwclock` on Debian 12+) | `--no-gui` skips the reader prerequisites; `--library nomad` skips Kiwix packages |
+| 4 | Install `kiwix-tools`, `curl`, `ca-certificates`, Git, Python venv/pip for Ktemata Reader, Firefox for the library icon, `i2c-tools` for the hardware report and `util-linux-extra` (provides `hwclock` on Debian 12+) | `--no-gui` skips the reader prerequisites; `--library nomad` skips Kiwix packages |
 | 5 | Create `/srv/kiwix/zim` and the `kiwix` system user | `--library nomad` skips this |
 | 6 | Write and enable `kiwix.service` (`kiwix-serve` on :8080) with the Ktemata welcome page | `--no-service`; `--no-custom-index`; `--custom-index FILE`; `--library nomad` skips it |
 | 6a | Write and enable `ktemata-admin.service` — the library admin on :8081, plus a **Ktemata Admin** desktop shortcut — see above | `--no-admin`; `--library nomad` and `--no-service` skip it |
-| 6b | Clone/update **Ktemata Reader**, install it in the desktop user's environment, and replace the old browser shortcut with **Ktemata Reader** on the desktop | `--no-gui` skips it; works with host and NOMAD libraries |
+| 6b | Clone/update **Ktemata Reader** and install it in the desktop user's environment; then write the **Ktemata Library** icon (`firefox --kiosk http://127.0.0.1:8080/`) — after the reader, which deletes an older copy of that shortcut | `--no-gui` skips it; works with host and NOMAD libraries; no icon when Firefox is absent |
 | 6c | **Write and enable `ktemata-artwork.service`**: wallpaper + boot splash at `graphical.target` — see [ARTWORK.md](ARTWORK.md) | `--no-artwork` |
 | 6d | **Add the Waveshare 7inch DSI LCD (C) overlay** (`vc4-kms-dsi-waveshare-panel,7_0_inchC,i2c1`) and ensure `vc4-kms-v3d` | `--no-display-overlay` (r4 / Touch Display 2) |
 | 6e | **Install Waveshare's Brightness app** and the Qt5 libs it needs | `--no-brightness`, `--no-gui` |
