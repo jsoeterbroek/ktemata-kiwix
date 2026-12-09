@@ -48,7 +48,6 @@ NO_INGEST=false
 NO_SERVICE=false
 NO_UPDATE=false
 WITH_KIWIXRAG=true
-WITH_ZIM_INDEX=false
 CONFIG_EXISTED=false
 
 if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
@@ -84,8 +83,7 @@ ${C_BOLD}OPTIONS${C_OFF}
       --zim-top N       KiwixRAG chunks per ZIM question (default: $AI_ZIM_TOP_K).
       --kiwixrag-dir D  KiwixRAG checkout and venv (default: $AI_KIWIXRAG_DIR).
       --kiwix-user N    Owner of built ZIM indexes (default: $AI_KIWIX_USER).
-      --no-kiwixrag     Do not install KiwixRAG; zim-index/zim-ask will not work.
-      --zim-index       Build KiwixRAG indexes for all ZIMs in --zim-home after install.
+      --no-kiwixrag     Do not install KiwixRAG; zim-ask will not work.
       --no-models       Do not pull models (for a preloaded or offline Ollama).
       --no-ingest       Do not run the first document index build now.
       --no-service      Do not install/enable the re-index timer.
@@ -103,7 +101,7 @@ ${C_BOLD}WHAT IT DOES${C_OFF}
   7. indexes $AI_INGEST_DIRS (text, Markdown, HTML, XML, PDF, EPUB, DOCX, ODT)
   8. installs $AI_SERVICE.service + .timer; re-indexes documents every 6 hours
 
-ZIM index:  sudo ktemata-ai zim-index --zim FILE
+ZIM index:  build off-device with Alexandria (make rag ZIM=FILE), then copy it in
 ZIM ask:    ktemata-ai zim-ask --zim FILE "your question"
 Documents:  ktemata-ai ask "your question"
 
@@ -269,7 +267,6 @@ install_kiwixrag() {
     local dir
     dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
     [ -r "$dir/kiwixrag_query.py" ] || die "cannot find kiwixrag_query.py next to this script"
-    [ -r "$dir/kiwixrag_index.py" ] || die "cannot find kiwixrag_index.py next to this script"
     [ -r "$dir/kiwixrag-constraints.txt" ] || die "cannot find kiwixrag-constraints.txt next to this script"
     run install -d -m 0755 /opt/ktemata-ai
     if [ ! -d "$AI_KIWIXRAG_DIR/.git" ]; then
@@ -293,7 +290,6 @@ install_kiwixrag() {
     run "$AI_KIWIXRAG_DIR/venv/bin/pip" install -r "$AI_KIWIXRAG_DIR/requirements.txt" \
         -c "$dir/kiwixrag-constraints.txt"
     run install -m 0755 -o root -g root "$dir/kiwixrag_query.py" "$AI_KIWIXRAG_DIR/kiwixrag_query.py"
-    run install -m 0755 -o root -g root "$dir/kiwixrag_index.py" "$AI_KIWIXRAG_DIR/kiwixrag_index.py"
     if ! $DRY_RUN && ! $NO_MODELS; then
         log_info "warming the BGE embedding model (first run downloads ~110 MB)"
         if ! HF_HOME="$AI_KIWIXRAG_DIR/.cache/huggingface" \
@@ -302,7 +298,7 @@ from sentence_transformers import SentenceTransformer
 SentenceTransformer("BAAI/bge-base-en-v1.5")
 PY
         then
-            log_warn "embedding model not warmed; the first zim-index will download it"
+            log_warn "embedding model not warmed; the first zim-ask will download it"
         fi
         chmod -R a+rX "$AI_KIWIXRAG_DIR/.cache" 2>/dev/null || true
     fi
@@ -432,67 +428,6 @@ EOF
     fi
 }
 
-install_zim_unit() {
-    $WITH_KIWIXRAG || return 0
-    log_stage "ZIM index service"
-    local unit="/etc/systemd/system/ktemata-ai-zim-index@.service"
-    if $DRY_RUN; then
-        printf '%s  [dry-run]%s write %s\n' "$C_YELLOW" "$C_OFF" "$unit"
-        return 0
-    fi
-    cat >"$unit" <<EOF
-[Unit]
-Description=Ktemata KiwixRAG index for %I
-Documentation=file:$AI_CONFIG
-After=network-online.target
-
-[Service]
-Type=oneshot
-User=root
-Nice=10
-IOSchedulingClass=idle
-# A large archive may take hours; the admin starts one unit per ZIM and polls it.
-TimeoutStartSec=0
-ExecStart=$AI_CLI zim-index --zim "$AI_ZIM_HOME/%I"
-ProtectSystem=strict
-ReadWritePaths=$AI_ZIM_HOME -$AI_KIWIXRAG_DIR/.cache
-PrivateTmp=true
-PrivateDevices=true
-ProtectHome=true
-ProtectKernelTunables=true
-ProtectKernelModules=true
-ProtectControlGroups=true
-RestrictSUIDSGID=true
-LockPersonality=true
-NoNewPrivileges=true
-EOF
-    chmod 0644 "$unit"
-    if have_systemd; then
-        run systemctl daemon-reload
-    fi
-    log_ok "$unit"
-}
-
-initial_zim_index() {
-    $WITH_ZIM_INDEX || return 0
-    if ! $WITH_KIWIXRAG; then
-        log_warn "--zim-index needs KiwixRAG (remove --no-kiwixrag)"
-        return 0
-    fi
-    if $NO_MODELS; then
-        log_stage "ZIM indexes"
-        log_warn "skipped because --no-models was used; run: sudo ktemata-ai zim-index"
-        return 0
-    fi
-    if ! compgen -G "$AI_ZIM_HOME/*.zim" >/dev/null; then
-        log_stage "ZIM indexes"
-        log_info "no .zim files in $AI_ZIM_HOME; nothing to index"
-        return 0
-    fi
-    log_stage "ZIM indexes"
-    run "$AI_CLI" zim-index
-}
-
 initial_ingest() {
     if $NO_INGEST; then
         log_stage "Initial index"
@@ -520,7 +455,7 @@ summary() {
     printf '  search     ktemata-ai search "keyword"\n'
     printf '  ingest     sudo ktemata-ai ingest\n'
     if $WITH_KIWIXRAG; then
-        printf '  zim index  sudo ktemata-ai zim-index --zim FILE (KiwixRAG by brunuff)\n'
+        printf '  zim index  built off-device with Alexandria: make rag ZIM=FILE\n'
         printf '  zim ask    ktemata-ai zim-ask --zim FILE "..." (model %s)\n' "$AI_ZIM_MODEL"
         printf '  credit     https://github.com/brunuff/KiwixRAG\n'
         printf '  admin      the library admin on :8081 has one Ask form (Documents/ZIM) and AI index controls\n'
@@ -552,7 +487,6 @@ main() {
             --kiwixrag-dir) AI_KIWIXRAG_DIR=${2:?--kiwixrag-dir needs a path}; shift ;;
             --kiwix-user)   AI_KIWIX_USER=${2:?--kiwix-user needs a user}; shift ;;
             --no-kiwixrag)  WITH_KIWIXRAG=false ;;
-            --zim-index)    WITH_ZIM_INDEX=true ;;
             --no-models)    NO_MODELS=true ;;
             --no-ingest)    NO_INGEST=true ;;
             --no-service)   NO_SERVICE=true ;;
@@ -621,14 +555,12 @@ main() {
         install_kiwixrag
     else
         log_stage "KiwixRAG"
-        log_info "skipped (--no-kiwixrag); zim-index and zim-ask are unavailable"
+        log_info "skipped (--no-kiwixrag); zim-ask is unavailable"
     fi
     write_config
     run install -d -m 0755 "$AI_STATE_DIR"
     install_units
-    install_zim_unit
     initial_ingest
-    initial_zim_index
     if ! $DRY_RUN; then
         log_stage "Status"
         "$AI_CLI" status

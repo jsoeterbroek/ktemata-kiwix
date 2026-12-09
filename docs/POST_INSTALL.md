@@ -125,7 +125,8 @@ It indexes `/var/lib/kiwix` and `/srv/kiwix/zim` by default (text, Markdown, HTM
 DOCX, ODT), answers with `ktemata-ai ask "..."`, and adds one **Ask** form with a Documents/ZIM
 source selector plus the **AI index** column to the admin page. ZIM archives are skipped by the
 normal document ingest. KiwixRAG is installed for them: build a vector index with
-`sudo ktemata-ai zim-index --zim FILE`, or use the **AI index** column in the admin archive table.
+`make rag ZIM=FILE` in [Alexandria](https://github.com/jsoeterbroek/alexandria), then copy the
+index directory in; the **AI index** column in the admin archive table shows which archives have one.
 Ask with `ktemata-ai zim-ask --zim FILE "..."` or select a ZIM in the admin **Ask** form. KiwixRAG
 is by [brunuff](https://github.com/brunuff/KiwixRAG); see [OFFLINE_AI.md](OFFLINE_AI.md).
 

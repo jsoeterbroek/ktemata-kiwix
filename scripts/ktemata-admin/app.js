@@ -42,7 +42,6 @@ const ui = {
   seq: 0,
   aiInstalled: null,
   aiStates: new Map(),
-  aiBuilding: new Set(),
   sort: { key: '', dir: 1 },
 };
 
@@ -339,21 +338,15 @@ function renderIndex(index, zims) {
 
 function aiStateFor(zim) {
   const state = ui.aiStates.get(zim.name);
-  return {
-    indexed: Boolean(zim.ai_indexed) || Boolean(state?.indexed),
-    active: Boolean(state?.active) || ui.aiBuilding.has(zim.name),
-    failed: Boolean(state?.failed),
-  };
+  return { indexed: Boolean(zim.ai_indexed) || Boolean(state?.indexed) };
 }
 
 function sortValue(zim, key) {
   if (key === 'size') return Number(zim.size) || 0;
   if (key === 'mtime') return Number(zim.mtime) || 0;
   if (key === 'ai') {
-    const state = aiStateFor(zim);
-    if (state.failed) return 0;
-    if (state.active) return 2;
-    return state.indexed ? 3 : 1;
+    if (ui.aiInstalled === false) return 0;
+    return aiStateFor(zim).indexed ? 2 : 1;
   }
   return 0;
 }
@@ -412,49 +405,22 @@ function renderTable(zims) {
     const state = aiStateFor(zim);
     let aiTone = 'warn';
     let aiText = 'Not indexed';
-    let aiTitle = 'No KiwixRAG vector index yet';
-    let buttonText = 'Build';
+    let aiTitle =
+      'No KiwixRAG vector index — build one off-device with Alexandria (make rag ZIM=…) and copy it in';
     if (ui.aiInstalled === false) {
       aiTone = 'bad';
       aiText = 'Unavailable';
       aiTitle = 'KiwixRAG is not installed — run install_ai.sh';
-      buttonText = '';
-    } else if (state.failed) {
-      aiTone = 'bad';
-      aiText = 'Error';
-      aiTitle = 'The last KiwixRAG index attempt failed; check the unit journal';
-      buttonText = 'Retry';
-    } else if (state.active) {
-      aiTone = 'busy';
-      aiText = 'Indexing';
-      aiTitle = 'The KiwixRAG index is building now';
-      buttonText = 'Indexing…';
     } else if (state.indexed) {
       aiTone = 'ok';
       aiText = 'Indexed';
       aiTitle = 'KiwixRAG vector index is ready';
-      buttonText = 'Rebuild';
     }
     const aiBadge = document.createElement('span');
     aiBadge.className = `badge ${aiTone}`;
     aiBadge.textContent = aiText;
     aiBadge.title = aiTitle;
     ai.append(aiBadge);
-
-    if (ui.aiInstalled !== false) {
-      const aiButton = document.createElement('button');
-      aiButton.type = 'button';
-      aiButton.className = 'mini';
-      aiButton.textContent = buttonText;
-      aiButton.disabled = state.active || ui.aiInstalled === null;
-      aiButton.title = state.active
-        ? 'The KiwixRAG index is building; this page refreshes when it finishes'
-        : state.indexed
-          ? 'Discard and rebuild the KiwixRAG vector index'
-          : 'Build the KiwixRAG vector index for this archive';
-      aiButton.addEventListener('click', () => buildAiIndex(zim.name));
-      ai.append(aiButton);
-    }
 
     const act = document.createElement('td');
     act.className = 'act';
@@ -826,45 +792,6 @@ async function runUpload(item) {
 }
 
 /* ------------------------------------------------------------------ offline AI */
-async function buildAiIndex(name) {
-  if (ui.aiBuilding.has(name)) return;
-  ui.aiBuilding.add(name);
-  if (ui.state) renderTable(ui.state.zims);
-  try {
-    await api('/api/ai/zim-index', { method: 'POST', json: { name } });
-    toast(`KiwixRAG index started for ${name}`, 'good');
-    setTimeout(() => waitForAiIndex(name), 1000);
-  } catch (err) {
-    ui.aiBuilding.delete(name);
-    if (ui.state) renderTable(ui.state.zims);
-    toast(err.message, 'bad');
-  }
-}
-
-async function waitForAiIndex(name) {
-  try {
-    const state = await api(`/api/ai/zim-index?name=${encodeURIComponent(name)}`);
-    if (state.active) {
-      setTimeout(() => waitForAiIndex(name), 3000);
-      return;
-    }
-    ui.aiBuilding.delete(name);
-    if (state.indexed) {
-      ui.aiStates.set(name, { indexed: true, active: false, failed: false });
-      toast(`KiwixRAG index ready for ${name}`, 'good');
-    } else if (state.result === 'failed') {
-      ui.aiStates.set(name, { indexed: false, active: false, failed: true });
-      toast(`KiwixRAG indexing failed for ${name}; check journalctl -u ${state.unit}`, 'bad');
-    }
-    refreshAiStatus();
-    refresh();
-  } catch (err) {
-    ui.aiBuilding.delete(name);
-    if (ui.state) renderTable(ui.state.zims);
-    toast(`Cannot read AI index state: ${err.message}`, 'bad');
-  }
-}
-
 function setAiControls(enabled, reason = '') {
   const input = $('#ai-question');
   const button = $('#ai-ask');
@@ -919,7 +846,7 @@ async function refreshAiStatus() {
       return;
     }
     if (!zims.length) {
-      label.textContent = 'offline AI · no indexed ZIM yet — build a ZIM index';
+      label.textContent = 'offline AI · no indexed ZIM yet — build one with Alexandria (make rag)';
       setAiControls(false, 'No indexed ZIM');
       return;
     }

@@ -719,62 +719,53 @@ def fix_index_owner(index: str, cfg: dict[str, str]) -> None:
 
 
 def cmd_zim_index(args: argparse.Namespace, cfg: dict[str, str]) -> int:
-    root, venv_python, index_helper, query_helper = kiwixrag_paths(cfg)
-    if not (os.path.isfile(venv_python) and os.path.isfile(index_helper)):
-        die("KiwixRAG is not installed; run: sudo ./scripts/install_ai.sh --yes")
+    """Report which archives have a ready index; the build itself runs off-device.
 
+    A full index for a large archive is tens of thousands of chunks and halts the Pi
+    under the load, so Alexandria builds it and only the directory is copied in.
+    """
+    root, venv_python, index_helper, query_helper = kiwixrag_paths(cfg)
     zim_home = os.path.abspath(os.path.expanduser(cfg["AI_ZIM_HOME"]))
-    if args.zim:
-        zims = [os.path.abspath(os.path.expanduser(path)) for path in args.zim]
-    else:
-        zims = sorted(glob(os.path.join(zim_home, "*.zim")))
+    zims = (
+        [os.path.abspath(os.path.expanduser(path)) for path in args.zim]
+        if args.zim
+        else sorted(glob(os.path.join(zim_home, "*.zim")))
+    )
     if not zims:
         die(f"no .zim files in {zim_home}")
-
     for zim in zims:
         if not os.path.isfile(zim):
             die(f"ZIM not found: {zim}")
+    if not os.path.isfile(query_helper):
+        die("KiwixRAG query helper is missing; re-run: sudo ./scripts/install_ai.sh --yes")
 
-    if args.status:
-        if not os.path.isfile(query_helper):
-            die(f"KiwixRAG query helper is missing: {query_helper}; re-run the AI installer")
-        for zim in zims:
-            result = subprocess.run(
-                [venv_python, query_helper, "--zim", zim, "--status", "--json"],
-                capture_output=True,
-                text=True,
-                timeout=60,
-            )
-            if result.returncode == 2:
-                print(f"{os.path.basename(zim)}: not indexed")
-                continue
-            if result.returncode != 0:
-                print(f"{os.path.basename(zim)}: {(result.stderr or result.stdout).strip()}")
-                continue
-            data = json.loads(result.stdout)
-            print(f"{os.path.basename(zim)}: {data.get('chunks', 0)} chunk(s) in {data.get('index')}")
-        return 0
-
+    rows = []
     for zim in zims:
-        command = [venv_python, index_helper, "--zim", zim]
-        if args.limit:
-            command += ["--limit", str(args.limit)]
-        if args.rebuild:
-            command.append("--rebuild")
-        print(f"indexing {zim} with KiwixRAG…")
-        result = subprocess.run(command, cwd=root, env=os.environ.copy())
-        if result.returncode != 0:
-            die(f"KiwixRAG failed for {zim} (exit {result.returncode})")
-        index = kiwixrag_index_path(zim)
-        fix_index_owner(index, cfg)
-        if args.json:
-            print(json.dumps({"zim": zim, "index": index, "indexed": True}))
+        result = subprocess.run(
+            [venv_python, query_helper, "--zim", zim, "--status", "--json"],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        if result.returncode == 0:
+            data = json.loads(result.stdout)
+            rows.append({"zim": zim, "indexed": True, "chunks": data.get("chunks", 0), "index": data.get("index")})
+        elif result.returncode == 2:
+            rows.append({"zim": zim, "indexed": False})
         else:
-            print(f"indexed {zim} -> {index}")
+            rows.append({"zim": zim, "indexed": False, "error": (result.stderr or result.stdout).strip()})
+
+    if args.json:
+        print(json.dumps({"zims": rows}))
+        return 0
+    for row in rows:
+        name = os.path.basename(row["zim"])
+        if row["indexed"]:
+            print(f"{name}: {row['chunks']} chunk(s) in {row['index']}")
+        else:
+            print(f"{name}: not indexed" + (f" ({row['error']})" if row.get("error") else ""))
+    print("build an index off-device: alexandria --rag FILE (see Alexandria's make rag)")
     return 0
-
-
-
 
 
 def cmd_zim_ask(args: argparse.Namespace, cfg: dict[str, str]) -> int:
@@ -971,12 +962,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     zim_index = sub.add_parser(
         "zim-index",
-        help="build or inspect KiwixRAG vector indexes for ZIM files",
+        help="show KiwixRAG index state (indexes are built off-device with Alexandria)",
     )
-    zim_index.add_argument("--zim", action="append", help="ZIM file to index (repeatable; default: all in AI_ZIM_HOME)")
-    zim_index.add_argument("--limit", type=int, default=0, help="index at most N articles per ZIM (default: all)")
-    zim_index.add_argument("--rebuild", action="store_true", help="discard and rebuild an existing index")
-    zim_index.add_argument("--status", action="store_true", help="show index state instead of building")
+    zim_index.add_argument("--zim", action="append", help="ZIM file to inspect (repeatable; default: all in AI_ZIM_HOME)")
     zim_index.add_argument("--json", action="store_true", help="machine-readable output")
     zim_index.set_defaults(func=cmd_zim_index)
 

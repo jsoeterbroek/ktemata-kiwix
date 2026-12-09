@@ -61,20 +61,11 @@ Consequently:
 - A report like `1 document(s) / 535 chunk(s)` means the document index contains one extracted
   file, not one indexed archive.
 
-Index the archives themselves with KiwixRAG:
-
-```bash
-# Build indexes for ZIMs that do not have one yet
-sudo ktemata-ai zim-index
-
-# Discard and rebuild every ZIM index
-sudo ktemata-ai zim-index --rebuild
-```
-
-`zim-index` reads each archive directly through `zimdump`; see
-[ZIM indexing with KiwixRAG](#zim-indexing-with-kiwixrag). Do not dump every archive to HTML just to
-make `ingest` see it: that duplicates the ZIM contents and bypasses the ZIM-specific index. If raw
-HTML is needed for inspection, use `zimdump dump` one archive at a time:
+The archives are answered from KiwixRAG indexes built off-device; see
+[ZIM indexes](#zim-indexes-built-off-device). `zim-index` on the device only reports which
+archives have one. Do not dump every archive to HTML just to make `ingest` see it: that duplicates
+the ZIM contents and bypasses the ZIM-specific index. If raw HTML is needed for inspection, use
+`zimdump dump` one archive at a time:
 
 ```bash
 sudo zimdump dump --dir=/tmp/book-html --ns=A -- /srv/kiwix/zim/book.zim
@@ -121,7 +112,6 @@ sudo ./scripts/install_ai.sh --model llama3.2:1b
 sudo ./scripts/install_ai.sh --no-models --no-ingest     # offline, preloaded
 sudo ./scripts/install_ai.sh --no-service                # no six-hour document timer
 sudo ./scripts/install_ai.sh --ingest-dir /srv/docs       # repeatable
-sudo ./scripts/install_ai.sh --zim-index                  # index existing ZIMs now
 sudo ./scripts/install_ai.sh --no-kiwixrag                # documents only
 ./scripts/install_ai.sh --dry-run                         # no root, no changes
 ```
@@ -139,12 +129,10 @@ What it does:
    `torch==2.15.0+cpu` from the PyTorch CPU index, then
    `sentence-transformers`/`chromadb`/`tiktoken` with
    [`kiwixrag-constraints.txt`](../scripts/kiwixrag-constraints.txt), and warms the BGE model;
-6. installs `ktemata-ai-zim-index@.service`, the on-demand unit the admin uses to build a ZIM
-   index in the background;
-7. updates the library admin UI and server with the unified **Ask** form (Documents or ZIM
+6. updates the library admin UI and server with the unified **Ask** form (Documents or ZIM
    source) and the **AI index** column, restarting `ktemata-admin.service` if installed;
-8. runs the first `ktemata-ai ingest` (skip with `--no-ingest`);
-9. installs and enables `ktemata-ai-ingest.timer` for a document re-index every six hours.
+7. runs the first `ktemata-ai ingest` (skip with `--no-ingest`);
+8. installs and enables `ktemata-ai-ingest.timer` for a document re-index every six hours.
 
 A re-run is idempotent. An existing `/etc/ktemata/ai.conf` is the source of truth: the installer
 uses its models and roots instead of the flags, and only appends missing KiwixRAG keys. Edit the
@@ -188,7 +176,7 @@ AI_KIWIX_USER=ktemata
 | `AI_TOP_K` | document chunks retrieved per question |
 | `AI_MAX_FILE_MB` | skip larger documents |
 | `AI_ZIM_MODEL` | Ollama model for ZIM answers |
-| `AI_ZIM_HOME` | directory containing `*.zim`; used by `zim-index` and `zim-ask` |
+| `AI_ZIM_HOME` | directory containing `*.zim`; used by `zim-ask` and the `zim-index` status |
 | `AI_ZIM_TOP_K` | KiwixRAG chunks retrieved per ZIM question |
 | `AI_KIWIXRAG_DIR` | KiwixRAG checkout and its `venv` |
 | `AI_KIWIX_USER` | owner/group of a completed index, so the admin can open Chroma |
@@ -206,63 +194,55 @@ ktemata-ai search "keyword"       # closest document chunks, no model
 ktemata-ai ask "What does the manual say about charging?"
 ktemata-ai ask "..." --json       # {answer, sources, model}
 
-sudo ktemata-ai zim-index --zim /srv/kiwix/zim/book.zim
+ktemata-ai zim-index --json      # which archives have an index (builds happen off-device)
 ktemata-ai zim-ask --zim /srv/kiwix/zim/book.zim "What does the book say about cooking?"
 ```
 
 `ingest` hashes each document and only embeds changed content. `--root DIR` overrides the
 configured roots for one run; `--limit N` bounds a first test.
 
-### ZIM indexing with KiwixRAG
+### ZIM indexes (built off-device)
 
-`zim-index` uses KiwixRAG's chunker, BGE embeddings, Chroma store and metadata, and stores the
-index beside the archive. It reads articles directly with `zimdump`, so it does not need a
-`kiwix-serve` listener and works when the ZIM has no usable full-text index:
+`zim-ask` reads a Chroma index stored beside the archive:
 
 ```
 /srv/kiwix/zim/book.zim
 /srv/kiwix/zim/book_<8-char-md5>_rag_index/
 ```
 
-Articles are chunked at 500 characters with 50-character overlap and embedded in batches of
-100 chunks. Enumerating through `zimdump` also handles book ZIMs whose articles live outside
-namespace `A`. `text/html`, `text/plain` and `application/pdf` entries are indexed: PDF bytes are
-streamed from `zimdump` into `pdftotext -layout` (from `poppler-utils`) before chunking, so a text
-layer inside a PDF attachment in a ZIM — a garden manual, a field guide — becomes searchable like
-any article. Scanned PDFs without a text layer contribute nothing.
-
-The upstream `kiwix_chat.py --build-index` path is not used: it expects `sitemap.xml` from
-`kiwix-serve` (current builds return 404 for a single archive) and a server on `:8081`, which the
-Ktemata admin owns. `kiwixrag_index.py` calls KiwixRAG's own chunker, embeddings and Chroma store
-directly, with `zimdump` for article enumeration.
+Ktemata does not build these. A full index keeps the Pi at full load for hours — the 615 MB
+post-disaster ZIM is ~49k chunks at 500 characters — and halts it under the sustained draw. The
+build runs on a workstation with [Alexandria](https://github.com/jsoeterbroek/alexandria), which
+reuses a pinned KiwixRAG checkout, chunks HTML, text and PDF entries (PDF text through `pypdf`),
+embeds with `BAAI/bge-base-en-v1.5` and writes the collection the device expects
+(`kiwix_chunks`):
 
 ```bash
-# one archive, all articles
-sudo ktemata-ai zim-index --zim /srv/kiwix/zim/book.zim
-
-# smoke test: index at most 50 articles
-sudo ktemata-ai zim-index --zim /srv/kiwix/zim/book.zim --limit 50
-
-# every *.zim in AI_ZIM_HOME
-sudo ktemata-ai zim-index
-
-# inspect or discard
-ktemata-ai zim-index --zim /srv/kiwix/zim/book.zim --status
-sudo ktemata-ai zim-index --zim /srv/kiwix/zim/book.zim --rebuild
+# on the workstation; the ZIM can sit on the data disk
+make rag ZIM=/Volumes/Data/ZIM/book.zim
+make rag ZIM=/Volumes/Data/ZIM/book.zim RAGFLAGS="--rag-match-text biennial"
 ```
 
-| Option | Meaning |
-|---|---|
-| `--zim FILE` | ZIM to index; repeatable; default all in `AI_ZIM_HOME` |
-| `--limit N` | index at most N text articles per ZIM |
-| `--rebuild` | discard the existing Chroma collection and rebuild |
-| `--status` | print the index path and chunk count; do not build |
-| `--json` | machine-readable result |
+Alexandria prints the copy, ownership and status commands; the index directory name is derived
+from the *device* ZIM path:
 
-Run it as root. After the build, `zim-index` hands the index directory to `AI_KIWIX_USER`
-(default `ktemata`) with group read/write, so the admin service can open Chroma without running as
-root. A very large archive can take hours; the command prints KiwixRAG's progress and can be
-interrupted. The next run clears the partial collection before rebuilding.
+```bash
+rsync -a book_<hash>_rag_index/ ktemata@ktemata-wifi:/srv/kiwix/zim/book_<hash>_rag_index/
+ssh ktemata@ktemata-wifi 'sudo chown -R ktemata:kiwix /srv/kiwix/zim/book_<hash>_rag_index'
+```
+
+On the device only the state is readable:
+
+```bash
+ktemata-ai zim-index --zim /srv/kiwix/zim/book.zim   # chunk count, or "not indexed"
+ktemata-ai zim-index --json
+```
+
+The admin's **AI index** column shows the same state, read from `metadata.json`; there is no build
+button. Portability rests on two fixed points: the collection is always `kiwix_chunks`, and
+Alexandria pins `chromadb` to the version the device runs. Scanned PDFs without a text layer
+contribute no chunks. `--rag-match`, `--rag-match-text` and `--rag-limit` select a subset, which
+replaces the archive's index with the selected entries only.
 
 ### ZIM questions
 
@@ -296,20 +276,10 @@ single very large article is split into KiwixRAG chunks (500 characters, 50 over
 - **Ask** for documents or indexed ZIMs. One source selector chooses **Documents**, one
   KiwixRAG archive, or **All indexed ZIMs**; one input and one **Ask** button call `ask --json` or
   `zim-ask --json` and list the matching document paths or ZIM article titles/chunks.
-- **AI index** controls in each ZIM row:
-  - **Build** starts `ktemata-ai-zim-index@<name>.service` in the background;
-  - **Rebuild** does the same with `--rebuild`;
-  - the badge shows **Indexed** (green), **Not indexed** (yellow), **Indexing** (orange), or
-    **Error**/**Unavailable** (red); an active unit is orange and a failed unit is red;
-  - **Size**, **Modified**, **Index** and **AI index** headers sort the archive table.
-
-The admin service is root, but the index build is a separate systemd oneshot. The page polls the
-unit's `ActiveState`/`Result`; it does not hold an HTTP request open for hours. Check progress
-with:
-
-```bash
-journalctl -u 'ktemata-ai-zim-index@*' -f
-```
+- **AI index** badges in each ZIM row: **Indexed** (green), **Not indexed** (yellow), or
+  **Unavailable** (red, KiwixRAG missing). There are no build controls: indexes are built
+  off-device with [Alexandria](https://github.com/jsoeterbroek/alexandria) and copied in.
+- **Size**, **Modified**, **Index** and **AI index** headers sort the archive table.
 
 The single **Ask** form uses the SQLite document index for **Documents** and the selected
 KiwixRAG Chroma index for a ZIM. The CLI remains `ktemata-ai ask` / `ktemata-ai zim-ask`.
@@ -328,11 +298,9 @@ journalctl -u ktemata-ai-ingest -f
 sudo systemctl start ktemata-ai-ingest     # documents now
 ```
 
-ZIM indexes are not on this timer. Rebuild one after replacing or updating its archive:
-
-```bash
-sudo ktemata-ai zim-index --zim /srv/kiwix/zim/book.zim --rebuild
-```
+ZIM indexes are not on this timer, and the device never builds one. After replacing an archive,
+rebuild its index on the workstation (`make rag ZIM=...` in Alexandria) and copy the directory in
+again; see [ZIM indexes](#zim-indexes-built-off-device).
 
 A large document index can take a while; the service has a one-hour start timeout. Re-run
 `ktemata-ai ingest` by hand to see progress.
@@ -367,18 +335,15 @@ the isolated box. `--no-models` skips the warm-up but does not remove an existin
 
 - Ollama binds `127.0.0.1`; no API port is opened on the LAN.
 - KiwixRAG's dependencies and the BGE model are downloaded from PyPI/Hugging Face at install time.
-  At runtime `zim-index` reads the ZIM with `zimdump`; `zim-ask` reads Chroma and calls Ollama.
-  Neither adds a listening service.
+  At runtime `zim-ask` reads Chroma, embeds the question and calls Ollama; nothing listens.
 - The admin page is authenticated; the AI routes are under the same auth.
 - The document ingest service runs as root because it reads the library and writes the index. It is
-  `ProtectSystem=strict` with only the index directory writable. The ZIM index unit has only the
-  ZIM directory writable.
+  `ProtectSystem=strict` with only the index directory writable.
 - The model can be wrong. Both prompts restrict it to the retrieved sources and print them; always
   check the cited document path or ZIM article/chunk for a factual answer.
-- PDFs are indexed through `pdftotext`; OCR-free scans have no text layer and contribute no
-  chunks. A ZIM with no readable text entries produces an empty KiwixRAG index; inspect it with
-  `zimdump info` / `zimdump list --details`. An index built before PDF support existed needs
-  `sudo ktemata-ai zim-index --zim FILE --rebuild` before its PDFs can be cited.
+- PDFs are indexed from their text layer (`pypdf`) on the workstation; OCR-free scans have no
+  text layer and contribute no chunks. A ZIM whose only entries are scans produces no chunks;
+  inspect it with `zimdump info` / `zimdump list --details`.
 - KiwixRAG's deduplication is per article in its own retriever; `zim-ask` uses the raw
   distance-ranked top-k so a single large article still contributes several chunks.
 
@@ -387,7 +352,6 @@ the isolated box. `--no-models` skips the warm-up but does not remove an existin
 ```bash
 sudo systemctl disable --now ktemata-ai-ingest.timer
 sudo rm -f /etc/systemd/system/ktemata-ai-ingest.{service,timer}
-sudo rm -f /etc/systemd/system/ktemata-ai-zim-index@.service
 sudo systemctl daemon-reload
 sudo rm -f /usr/local/bin/ktemata-ai /etc/ktemata/ai.conf
 sudo rm -rf /var/lib/ktemata-ai /opt/ktemata-ai
@@ -414,8 +378,7 @@ The document index, prompts, CLI and admin integration are part of Ktemata.
 
 The document CLI and the unified admin **Ask** form were exercised against a fake Ollama endpoint
 and headless Chromium. The **AI index** column and the Documents/ZIM source selector were driven in
-headless Chromium against a fake `ktemata-ai`/`systemctl` with a sample archive, including the
-per-row Build/Rebuild controls and ZIM answer sources. The KiwixRAG path was exercised on Debian 13
+headless Chromium against a fake `ktemata-ai` with a sample archive. The KiwixRAG path was exercised on Debian 13
 arm64 with a venv containing `sentence-transformers`, `chromadb` and `torch`. With the 4.4 MB
 `wikiciv` sample and `--limit 3`, the wrapper indexed 3 articles / 10 chunks; the query
 `What is an abacus?` returned the Abacus article. `zim-ask` was then exercised end-to-end with a

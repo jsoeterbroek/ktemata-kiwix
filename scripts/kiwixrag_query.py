@@ -71,7 +71,7 @@ def main() -> int:
         if not os.path.isfile(os.path.join(index_path, "metadata.json")):
             fail(
                 f"no complete KiwixRAG index for {zim}; build it with: "
-                f"sudo ktemata-ai zim-index --zim {zim}",
+                f"build it off-device with Alexandria (make rag ZIM={zim}) and copy it in",
                 2,
             )
 

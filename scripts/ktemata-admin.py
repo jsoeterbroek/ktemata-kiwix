@@ -64,7 +64,6 @@ DEFAULT_AI_CLI = "/usr/local/bin/ktemata-ai"
 DEFAULT_UPS_TRAY = "/usr/local/bin/ktemata-ups-tray"
 W1_DIR = os.environ.get("KTEMATA_W1_DIR", "/sys/bus/w1/devices")
 POWER_CACHE_SECONDS = 20.0
-ZIM_AI_UNIT = "ktemata-ai-zim-index@"
 
 # One chunk: small enough for a flaky link, large enough that the request overhead vanishes.
 MAX_CHUNK = 64 * 1024 * 1024
@@ -229,53 +228,6 @@ def ai_command(args, timeout=110):
         raise AdminError(HTTPStatus.INTERNAL_SERVER_ERROR, "offline AI returned invalid JSON")
 
 
-def systemd_unescape(instance):
-    binary = shutil.which("systemd-escape")
-    if not binary:
-        return instance
-    try:
-        result = subprocess.run(
-            [binary, "--unescape", instance],
-            check=False,
-            capture_output=True,
-            text=True,
-            errors="replace",
-            timeout=10,
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        return instance
-    return result.stdout.strip() if result.returncode == 0 else instance
-
-
-def ai_unit_states():
-    """Active/failed KiwixRAG index units, in one systemctl call."""
-    if not shutil.which("systemctl"):
-        return {}
-    try:
-        result = systemctl(
-            "list-units", "--all", "--no-legend", "--plain", "ktemata-ai-zim-index@*"
-        )
-    except AdminError:
-        return {}
-    states = {}
-    for line in result.stdout.splitlines():
-        fields = line.split()
-        if len(fields) < 3 or not fields[0].startswith(ZIM_AI_UNIT):
-            continue
-        unit = fields[0]
-        active = fields[2]
-        if active not in ("active", "activating", "failed"):
-            continue
-        instance = unit[len(ZIM_AI_UNIT):]
-        if instance.endswith(".service"):
-            instance = instance[: -len(".service")]
-        states[systemd_unescape(instance)] = {
-            "active": active in ("active", "activating"),
-            "failed": active == "failed",
-        }
-    return states
-
-
 def ai_status(cfg=None):
     if not os.path.isfile(os.environ.get("KTEMATA_AI_CLI", DEFAULT_AI_CLI)):
         return {"installed": False}
@@ -283,12 +235,6 @@ def ai_status(cfg=None):
         payload = ai_command(["status", "--json"], timeout=30)
     except AdminError as exc:
         return {"installed": True, "error": exc.message}
-    if cfg and isinstance(payload, dict) and payload.get("kiwixrag"):
-        states = ai_unit_states()
-        for item in payload["kiwixrag"].get("zims", []):
-            state = states.get(item.get("name"), {})
-            item["active"] = bool(state.get("active"))
-            item["failed"] = bool(state.get("failed"))
     return payload
 
 
@@ -300,67 +246,15 @@ def zim_ai_index_path(cfg, name):
 
 
 def zim_ai_status(cfg, name):
+    """Index state read from the archive's index directory; builds happen off-device."""
     path = zim_path(cfg, name)
-    unit = f"{ZIM_AI_UNIT}{escape_unit(name)}.service"
     index = zim_ai_index_path(cfg, name)
-    indexed = os.path.isfile(os.path.join(index, "metadata.json"))
-    active = False
-    result = ""
-    try:
-        active = systemctl("is-active", unit).returncode == 0
-        result = systemctl("show", "-p", "Result", "--value", unit).stdout.strip()
-    except AdminError:
-        pass
     return {
         "name": name,
-        "unit": unit,
-        "active": active,
-        "result": result,
-        "indexed": indexed,
+        "indexed": os.path.isfile(os.path.join(index, "metadata.json")),
         "index": index,
         "size": os.path.getsize(path) if os.path.isfile(path) else 0,
     }
-
-
-def escape_unit(name):
-    binary = shutil.which("systemd-escape")
-    if not binary:
-        raise AdminError(HTTPStatus.SERVICE_UNAVAILABLE, "systemd-escape is not available")
-    try:
-        result = subprocess.run(
-            [binary, name],
-            check=False,
-            capture_output=True,
-            text=True,
-            errors="replace",
-            timeout=10,
-        )
-    except subprocess.TimeoutExpired:
-        raise AdminError(HTTPStatus.GATEWAY_TIMEOUT, "systemd-escape timed out")
-    if result.returncode != 0:
-        raise AdminError(HTTPStatus.BAD_REQUEST, "cannot encode the ZIM file name for systemd")
-    return result.stdout.strip()
-
-
-def start_zim_ai_index(cfg, name):
-    path = zim_path(cfg, name)
-    if not os.path.isfile(path):
-        raise AdminError(HTTPStatus.NOT_FOUND, "ZIM file not found")
-    unit = f"{ZIM_AI_UNIT}{escape_unit(name)}.service"
-    try:
-        known = systemctl("cat", unit)
-    except AdminError as exc:
-        raise AdminError(HTTPStatus.SERVICE_UNAVAILABLE, exc.message)
-    if known.returncode != 0:
-        raise AdminError(
-            HTTPStatus.SERVICE_UNAVAILABLE,
-            "ZIM index service is not installed; re-run install_ai.sh",
-        )
-    result = systemctl("start", "--no-block", unit, timeout=30)
-    if result.returncode != 0:
-        message = (result.stderr or result.stdout).strip() or f"exit {result.returncode}"
-        raise AdminError(HTTPStatus.INTERNAL_SERVER_ERROR, f"could not start {unit}: {message}")
-    return zim_ai_status(cfg, name)
 
 
 def service_state(cfg):
@@ -845,12 +739,6 @@ class Handler(BaseHTTPRequestHandler):
                 if len(question) > 2000:
                     raise AdminError(HTTPStatus.BAD_REQUEST, "question is too long (2000 characters)")
                 self.send_json(ai_command(["ask", question, "--json"]))
-            elif path == "/api/ai/zim-index":
-                payload = self.body_json()
-                name = str(payload.get("name") or "")
-                if not valid_name(name):
-                    raise AdminError(HTTPStatus.BAD_REQUEST, "invalid ZIM file name")
-                self.send_json(start_zim_ai_index(self.cfg, name))
             elif path == "/api/ai/zim-ask":
                 payload = self.body_json()
                 name = str(payload.get("name") or "")
