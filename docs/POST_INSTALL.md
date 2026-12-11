@@ -361,7 +361,7 @@ hciconfig -a 2>/dev/null           # nothing
 | 6a | Write and enable `ktemata-admin.service` — the library admin on :8081, plus a **Ktemata Admin** desktop shortcut — see above | `--no-admin`; `--library nomad` and `--no-service` skip it |
 | 6b | Clone/update **Ktemata Reader** and install it in the desktop user's environment; then write the **Ktemata Library** icon (`firefox --kiosk http://127.0.0.1:8080/`) — after the reader, which deletes an older copy of that shortcut | `--no-gui` skips it; works with host and NOMAD libraries; no icon when Firefox is absent |
 | 6c | **Write and enable `ktemata-artwork.service`**: wallpaper + boot splash at `graphical.target` — see [ARTWORK.md](ARTWORK.md) | `--no-artwork` |
-| 6d | **Add the Waveshare 7inch DSI LCD (C) overlay** (`vc4-kms-dsi-waveshare-panel,7_0_inchC,i2c1`) and ensure `vc4-kms-v3d` | `--no-display-overlay` (r4 / Touch Display 2) |
+| 6d | **Add the Waveshare 7inch DSI LCD (C) overlay** (`vc4-kms-dsi-waveshare-panel,7_0_inchC,i2c1`) and ensure `vc4-kms-v3d` | `--no-display-overlay` — **required for the R6 default (Touch Display 2)**, which Pi OS auto-detects, and for r4 |
 | 6e | **Install Waveshare's Brightness app** and the Qt5 libs it needs | `--no-brightness`, `--no-gui` |
 | 6f | **Set the Pi 5 fan curve** — 45/55/65/75 °C at PWM 100/150/200/255 for the Active Cooler and deck fan; see below | `--no-fan-curve` |
 | 6g | **Enable 1-Wire for the DS18B20 case sensor** on GPIO4; see below | `--no-case-temp` |
@@ -391,9 +391,12 @@ not get a Kiwix build that is already superseded.
 
 ## Display rotation
 
-The r5 Waveshare 7inch DSI LCD (C) is **1024 × 600 natively (landscape)** and needs no rotation when
-mounted landscape. The r4 Touch Display 2 is 720 × 1280 (portrait); a new r4 install usually needs a
-rotation. `--no-display-overlay` is for that r4 build.
+The **R6 default Touch Display 2** is 720 × 1280 natively (portrait) and sits with its long axis along
+the cassette's x, so the flat-open posture needs a **90° rotation**. It is auto-detected: install it
+with `--no-display-overlay` and pick `--rotate left` or `--rotate right` by which way the panel is fitted.
+The alternative `r6_deck_waveshare_7in` deck uses the Waveshare 7inch DSI LCD (C), **1024 × 600 natively
+(landscape)**, which needs its overlay instead and no rotation. R5's lid carries the 5" Touch Display 2,
+also 720 × 1280 portrait.
 
 `--rotate left` means **90° counter-clockwise** (what "turn the screen left" means to a person). The kernel
 takes clockwise degrees, so the script maps it:
