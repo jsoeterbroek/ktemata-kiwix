@@ -240,8 +240,11 @@ h1 { margin: 0; font-size: clamp(2.1rem, 6vw, 4.3rem); line-height: 1.02; letter
     const contentHref = link(entry, 'link[type="text/html"]')
       || link(entry, 'link[rel="http://opds-spec.org/acquisition/open-access"]');
     const download = entry.querySelector('link[type="application/x-zim"], link[type="application/metalink4+xml"]');
+    // The ZIM stem, with its version, as it appears in the library directory.
+    const slug = (contentHref ? contentHref.split('/').filter(Boolean).pop() : '') || '';
     const thumb = entry.querySelector('link[rel="http://opds-spec.org/image/thumbnail"]');
     const title = text(entry, 'title') || text(entry, 'id') || 'Untitled';
+    const name = text(entry, 'name');
     const summary = text(entry, 'summary');
     const language = (text(entry, 'language').split(',')[0] || '').trim();
     const rawTags = (text(entry, 'tags') || '').split(';').map((tag) => tag.trim()).filter(Boolean);
@@ -258,6 +261,8 @@ h1 { margin: 0; font-size: clamp(2.1rem, 6vw, 4.3rem); line-height: 1.02; letter
     )];
     return {
       title,
+      name,
+      slug,
       summary,
       language,
       category,
@@ -270,7 +275,8 @@ h1 { margin: 0; font-size: clamp(2.1rem, 6vw, 4.3rem); line-height: 1.02; letter
 
   function matches(book) {
     if (!state.query) return true;
-    const haystack = [book.title, book.summary, book.language, book.category, ...book.tags].join(' ').toLowerCase();
+    // Include the ZIM name and filename stem so the archive itself is searchable.
+    const haystack = [book.title, book.name, book.slug, `${book.slug}.zim`, book.summary, book.language, book.category, ...book.tags].join(' ').toLowerCase();
     return haystack.includes(state.query);
   }
 
