@@ -149,6 +149,62 @@ h1 { margin: 0; font-size: clamp(2.1rem, 6vw, 4.3rem); line-height: 1.02; letter
   .top-actions { font-size: 0; }
   .top-actions a { font-size: .75rem; }
 }
+.ai-panel {
+  margin: 2.2rem 0 0;
+  padding: 1.1rem 1.2rem;
+  border: 1px solid var(--line);
+  border-radius: .85rem;
+  background: var(--panel);
+}
+.ai-panel h2 { margin: 0; font-size: 1.1rem; letter-spacing: -.01em; }
+.ai-intro { margin: .35rem 0 0; color: var(--muted); font-size: .85rem; }
+.ai-form { display: flex; gap: .55rem; margin-top: .9rem; }
+.ai-form input {
+  flex: 1;
+  min-width: 0;
+  padding: .62rem .8rem;
+  border: 1px solid var(--line);
+  border-radius: .55rem;
+  background: var(--panel-2);
+  color: var(--fg);
+  outline: none;
+}
+.ai-form input:focus { border-color: var(--accent-soft); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+.ai-form button {
+  flex: none;
+  padding: .55rem 1rem;
+  border: 1px solid var(--accent-soft);
+  border-radius: .55rem;
+  background: var(--accent);
+  color: var(--panel);
+  font-weight: 700;
+  cursor: pointer;
+}
+.ai-form button:disabled { opacity: .6; cursor: wait; }
+.ai-answer {
+  margin-top: .9rem;
+  padding: .9rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: .6rem;
+  background: var(--panel-2);
+}
+.ai-answer p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ai-sources {
+  display: grid;
+  gap: .3rem;
+  margin: .75rem 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-family: ui-monospace, "SF Mono", "Liberation Mono", Menlo, monospace;
+  font-size: .72rem;
+}
+.ai-sources li { overflow-wrap: anywhere; }
+.ai-note { margin: .65rem 0 0; color: var(--muted); font-size: .72rem; }
+@media (max-width: 34rem) {
+  .ai-form { flex-direction: column; }
+  .ai-form button { width: 100%; }
+}
 </style>
 </head>
 <body>
@@ -181,6 +237,22 @@ h1 { margin: 0; font-size: clamp(2.1rem, 6vw, 4.3rem); line-height: 1.02; letter
       <button class="clear" id="clear" type="button" aria-label="Clear search">×</button>
     </form>
     <p class="stats"><span><strong id="total">—</strong> volumes</span><span><strong id="filtered">—</strong> shown</span><span id="storage">—</span></p>
+  </section>
+
+  <section class="ai-panel" aria-labelledby="ai-title">
+    <h2 id="ai-title">Ask the library</h2>
+    <p class="ai-intro">Answers are generated offline from the indexed ZIMs.</p>
+    <form id="ai-form" class="ai-form">
+      <label class="sr-only" for="ai-question">Question</label>
+      <input id="ai-question" type="text" maxlength="2000" autocomplete="off"
+             placeholder="Ask about the indexed ZIMs…" required>
+      <button id="ai-ask" type="submit">Ask</button>
+    </form>
+    <div id="ai-answer" class="ai-answer" hidden>
+      <p id="ai-text"></p>
+      <ul id="ai-sources" class="ai-sources"></ul>
+    </div>
+    <p class="ai-note">Retrieval by KiwixRAG · indexes built with Alexandria</p>
   </section>
 
   <section aria-labelledby="results-title">
@@ -424,6 +496,60 @@ h1 { margin: 0; font-size: clamp(2.1rem, 6vw, 4.3rem); line-height: 1.02; letter
     }
   });
   load();
+})();
+</script>
+<script>
+(() => {
+  'use strict';
+  // kiwix-serve and the admin listen on different ports. The admin exposes
+  // /api/ai/public-ask without Basic auth for this kiosk page; keep the body
+  // text/plain so the request stays a CORS "simple request" (no preflight).
+  const endpoint = `${location.protocol}//${location.hostname}:8081/api/ai/public-ask`;
+  const form = document.getElementById('ai-form');
+  const input = document.getElementById('ai-question');
+  const button = document.getElementById('ai-ask');
+  const answer = document.getElementById('ai-answer');
+  const text = document.getElementById('ai-text');
+  const sources = document.getElementById('ai-sources');
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const question = input.value.trim();
+    if (!question) return;
+    button.disabled = true;
+    button.textContent = 'Thinking…';
+    answer.hidden = true;
+    try {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+        body: JSON.stringify({ question }),
+      });
+      const raw = await response.text();
+      let data = null;
+      try { data = raw ? JSON.parse(raw) : null; } catch { data = null; }
+      if (!response.ok) {
+        throw new Error((data && data.error) || `request failed (HTTP ${response.status})`);
+      }
+      text.textContent = (data && data.answer) || '(the model returned an empty answer)';
+      sources.replaceChildren();
+      for (const [index, source] of ((data && data.sources) || []).entries()) {
+        const item = document.createElement('li');
+        item.textContent =
+          `[${index + 1}] ${source.zim ? `${source.zim} — ` : ''}` +
+          `${source.title || source.path} · chunk ${source.chunk}`;
+        sources.append(item);
+      }
+      answer.hidden = false;
+    } catch (err) {
+      text.textContent = `Could not ask the library: ${err.message}`;
+      sources.replaceChildren();
+      answer.hidden = false;
+    } finally {
+      button.disabled = false;
+      button.textContent = 'Ask';
+    }
+  });
 })();
 </script>
 </body>

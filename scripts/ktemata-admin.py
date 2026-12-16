@@ -65,6 +65,15 @@ DEFAULT_UPS_TRAY = "/usr/local/bin/ktemata-ups-tray"
 W1_DIR = os.environ.get("KTEMATA_W1_DIR", "/sys/bus/w1/devices")
 POWER_CACHE_SECONDS = 20.0
 
+# The public ask endpoint is deliberately unauthenticated for the kiosk library.
+# It is read-only, but each answer runs a local model, so keep it rate-limited and
+# serialized: one slow question must not pile up more work on the device.
+PUBLIC_ASK_RATE = 6
+PUBLIC_ASK_WINDOW = 60.0
+PUBLIC_ASK_TIMES = {}
+PUBLIC_ASK_LOCK = threading.Lock()
+PUBLIC_ASK_RUNNING = threading.Lock()
+
 # One chunk: small enough for a flaky link, large enough that the request overhead vanishes.
 MAX_CHUNK = 64 * 1024 * 1024
 COPY_BUFFER = 1024 * 1024
@@ -195,6 +204,26 @@ def systemctl(*args, timeout=30):
         )
     except subprocess.TimeoutExpired:
         raise AdminError(HTTPStatus.GATEWAY_TIMEOUT, f"systemctl {' '.join(args)} timed out")
+
+
+def public_ask_allowed(client_ip):
+    """Sliding-window limit for the unauthenticated kiosk endpoint."""
+    now = time.monotonic()
+    with PUBLIC_ASK_LOCK:
+        if len(PUBLIC_ASK_TIMES) > 512:
+            for key in list(PUBLIC_ASK_TIMES):
+                recent = [t for t in PUBLIC_ASK_TIMES[key] if now - t < PUBLIC_ASK_WINDOW]
+                if recent:
+                    PUBLIC_ASK_TIMES[key] = recent
+                else:
+                    del PUBLIC_ASK_TIMES[key]
+        recent = [t for t in PUBLIC_ASK_TIMES.get(client_ip, ()) if now - t < PUBLIC_ASK_WINDOW]
+        if len(recent) >= PUBLIC_ASK_RATE:
+            PUBLIC_ASK_TIMES[client_ip] = recent
+            return False
+        recent.append(now)
+        PUBLIC_ASK_TIMES[client_ip] = recent
+        return True
 
 
 def ai_command(args, timeout=110):
@@ -615,6 +644,58 @@ class Handler(BaseHTTPRequestHandler):
     def send_json(self, payload, status=HTTPStatus.OK):
         self.send_body(status, json.dumps(payload).encode("utf-8"), extra={"Content-Security-Policy": CSP})
 
+    def send_json_public(self, payload, status=HTTPStatus.OK):
+        # No credentials are involved, so * is safe; CORS is what lets the
+        # kiwix-serve page on :8080 reach this separate admin origin.
+        # Close the connection: the kiosk fetch hangs on a reused channel while
+        # the local model is still winding down after the response.
+        self.close_connection = True
+        self.send_body(
+            status,
+            json.dumps(payload).encode("utf-8"),
+            extra={
+                "Access-Control-Allow-Origin": "*",
+                "Access-Control-Allow-Methods": "POST, OPTIONS",
+                "Access-Control-Allow-Headers": "Content-Type",
+                "Access-Control-Max-Age": "86400",
+                "Connection": "close",
+            },
+        )
+
+    def handle_public_ask(self):
+        if not public_ask_allowed(self.client_address[0]):
+            self.send_json_public(
+                {"error": "too many questions; try again in a minute"},
+                HTTPStatus.TOO_MANY_REQUESTS,
+            )
+            return
+        if not PUBLIC_ASK_RUNNING.acquire(blocking=False):
+            self.send_json_public(
+                {"error": "the library is busy answering another question"},
+                HTTPStatus.TOO_MANY_REQUESTS,
+            )
+            return
+        try:
+            payload = self.body_json()
+            question = str(payload.get("question") or "").strip()
+            if not question:
+                raise AdminError(HTTPStatus.BAD_REQUEST, "question is required")
+            if len(question) > 2000:
+                raise AdminError(HTTPStatus.BAD_REQUEST, "question is too long (2000 characters)")
+            self.send_json_public(
+                ai_command(["zim-ask", "--json", "--", question], timeout=600)
+            )
+        except AdminError as exc:
+            self.send_json_public({"error": exc.message}, exc.status)
+        except Exception as exc:  # noqa: BLE001 - keep the panel usable
+            self.log_message("public ask failed: %r", exc)
+            self.send_json_public(
+                {"error": "internal error while answering"},
+                HTTPStatus.INTERNAL_SERVER_ERROR,
+            )
+        finally:
+            PUBLIC_ASK_RUNNING.release()
+
     def fail(self, status, message):
         # A rejected request may not have consumed its body; never reuse that connection.
         if self.command in ("POST", "PUT", "DELETE"):
@@ -708,12 +789,29 @@ class Handler(BaseHTTPRequestHandler):
             self.log_message("unhandled: %r", exc)
             self.fail(HTTPStatus.INTERNAL_SERVER_ERROR, f"internal error: {exc}")
 
+    def do_OPTIONS(self):
+        if urlparse(self.path).path == "/api/ai/public-ask":
+            self.send_response(HTTPStatus.NO_CONTENT)
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Access-Control-Allow-Methods", "POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self.send_header("Access-Control-Max-Age", "86400")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        self.send_response(HTTPStatus.NO_CONTENT)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def do_POST(self):
+        path = urlparse(self.path).path
+        if path == "/api/ai/public-ask":
+            self.handle_public_ask()
+            return
         if not self.require_auth():
             return
         try:
             self.require_mutation()
-            path = urlparse(self.path).path
             if path == "/api/upload":
                 self.upload_chunk()
             elif path == "/api/service":
