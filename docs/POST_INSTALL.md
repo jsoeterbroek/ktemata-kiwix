@@ -361,7 +361,7 @@ hciconfig -a 2>/dev/null           # nothing
 | 6a | Write and enable `ktemata-admin.service` — the library admin on :8081, plus a **Ktemata Admin** desktop shortcut — see above | `--no-admin`; `--library nomad` and `--no-service` skip it |
 | 6b | Clone/update **Ktemata Reader** and install it in the desktop user's environment; then write the **Ktemata Library** icon (`firefox --kiosk http://127.0.0.1:8080/`) — after the reader, which deletes an older copy of that shortcut | `--no-gui` skips it; works with host and NOMAD libraries; no icon when Firefox is absent |
 | 6c | **Write and enable `ktemata-artwork.service`**: wallpaper + boot splash at `graphical.target` — see [ARTWORK.md](ARTWORK.md) | `--no-artwork` |
-| 6d | **Add the Waveshare 7inch DSI LCD (C) overlay** (`vc4-kms-dsi-waveshare-panel,7_0_inchC,i2c1`) and ensure `vc4-kms-v3d` | `--no-display-overlay` — **required for the R6 default (Touch Display 2)**, which Pi OS auto-detects, and for r4 |
+| 6d | **Add the Waveshare 7inch DSI LCD (C) overlay** (`vc4-kms-dsi-waveshare-panel,7_0_inchC,i2c1`) and ensure `vc4-kms-v3d` | `--no-display-overlay` — **required for the R7 default (Touch Display 2)**, which Pi OS auto-detects, and for r4 |
 | 6e | **Install Waveshare's Brightness app** and the Qt5 libs it needs | `--no-brightness`, `--no-gui` |
 | 7 | Set the display rotation | `--rotate left\|right\|inverted\|normal` |
 | 8 | Optionally install the kiosk launcher + autostart | `--kiosk` |
@@ -389,10 +389,10 @@ not get a Kiwix build that is already superseded.
 
 ## Display rotation
 
-The **R6 default Touch Display 2** is 720 × 1280 natively (portrait) and sits with its long axis along
+The **R7 default Touch Display 2** is 720 × 1280 natively (portrait) and sits with its long axis along
 the cassette's x, so the flat-open posture needs a **90° rotation**. It is auto-detected: install it
 with `--no-display-overlay` and pick `--rotate left` or `--rotate right` by which way the panel is fitted.
-The alternative `r6_deck_waveshare_7in` deck uses the Waveshare 7inch DSI LCD (C), **1024 × 600 natively
+The alternative `r7_deck_waveshare_7in` deck uses the Waveshare 7inch DSI LCD (C), **1024 × 600 natively
 (landscape)**, which needs its overlay instead and no rotation. R5's lid carries the 5" Touch Display 2,
 also 720 × 1280 portrait.
 
@@ -530,8 +530,8 @@ neither this flag nor the overlay. The tray app and its bus selection are docume
 
 ## Cooling (R7)
 
-R6 has no cooling hardware or case sensor. The R7 design and its software setup are in
-[`AIRFLOW.md`](AIRFLOW.md).
+The R7 build does not include the Active Cooler, deck fan or case sensor; they are optional. The
+design, wiring and installer setup are in [`AIRFLOW.md`](AIRFLOW.md).
 
 ## Desktop artwork
 
@@ -779,7 +779,7 @@ and inspect `systemctl status kiwix`; the service intentionally exits when `libr
 
 ## Where the ZIMs come from
 
-<https://download.kiwix.org/zim/> — the same library the device itself carries (see [`../zim/zim.md`](../zim/zim.md)).
+<https://download.kiwix.org/zim/> — the same library the device itself carries.
 The `--sample` download is `wikiciv_en_all_maxi_2025-11.zim` (4.4 MB, civil-defence wiki), small enough to
 fetch on a metered link. Override with `SAMPLE_ZIM=…`.
 
