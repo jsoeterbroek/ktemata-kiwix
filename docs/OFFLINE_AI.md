@@ -18,7 +18,7 @@ on `:8081` gains one **Ask** form with a Documents/ZIM source selector, and **AI
 for each ZIM archive.
 
 This is a separate install because it downloads models and changes the memory/thermal profile.
-The base [`install_ktemata.sh`](POST_INSTALL.md) stays the same unless you pass `--ai`.
+The base [`install_kiwix.sh`](POST_INSTALL.md) stays the same unless you pass `--ai`.
 
 ## What gets read
 
@@ -102,7 +102,7 @@ sudo ./scripts/install_ai.sh --yes
 Or let the main installer do it at the end:
 
 ```bash
-sudo ./scripts/install_ktemata.sh --ai
+sudo ./scripts/install_kiwix.sh --ai
 ```
 
 Options:
