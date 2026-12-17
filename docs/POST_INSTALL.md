@@ -361,9 +361,9 @@ hciconfig -a 2>/dev/null           # nothing
 | 6a | Write and enable `ktemata-admin.service` — the library admin on :8081, plus a **Ktemata Admin** desktop shortcut — see above | `--no-admin`; `--library nomad` and `--no-service` skip it |
 | 6b | Clone/update **Ktemata Reader** and install it in the desktop user's environment; then write the **Ktemata Library** icon (`firefox --kiosk http://127.0.0.1:8080/`) — after the reader, which deletes an older copy of that shortcut | `--no-gui` skips it; works with host and NOMAD libraries; no icon when Firefox is absent |
 | 6c | **Write and enable `ktemata-artwork.service`**: wallpaper + boot splash at `graphical.target` — see [ARTWORK.md](ARTWORK.md) | `--no-artwork` |
-| 6d | **Add the Waveshare 7inch DSI LCD (C) overlay** (`vc4-kms-dsi-waveshare-panel,7_0_inchC,i2c1`) and ensure `vc4-kms-v3d` | `--no-display-overlay` — **required for the R7 default (Touch Display 2)**, which Pi OS auto-detects, and for r4 |
-| 6e | **Install Waveshare's Brightness app** and the Qt5 libs it needs | `--no-brightness`, `--no-gui` |
-| 7 | Set the display rotation | `--rotate left\|right\|inverted\|normal` |
+| 6d | **Optionally add the Waveshare 7inch DSI LCD (C) overlay** (`vc4-kms-dsi-waveshare-panel,7_0_inchC,i2c1`) and ensure `vc4-kms-v3d`. The R7 default Touch Display 2 is auto-detected and needs no overlay | `--display-overlay` (opt-in); the default leaves `config.txt` alone |
+| 6e | **Optionally install Waveshare's Brightness app** and the Qt5 libs it needs — Waveshare panel only | `--display-overlay` enables it; `--no-brightness`, `--no-gui` |
+| 7 | Set the display rotation (console mode follows the panel: 720 × 1280 for the Touch Display 2, 1024 × 600 for the Waveshare) | `--rotate left\|right\|inverted\|normal` |
 | 8 | Optionally install the kiosk launcher + autostart | `--kiosk` |
 | 9 | Enable GDM automatic login for the `ktemata` account | `--no-autologin`, `--autologin-user` |
 | 12 | Optionally sets `camera_auto_detect=0` in `config.txt` | `--no-camera-autodetect` |
@@ -390,11 +390,11 @@ not get a Kiwix build that is already superseded.
 ## Display rotation
 
 The **R7 default Touch Display 2** is 720 × 1280 natively (portrait) and sits with its long axis along
-the cassette's x, so the flat-open posture needs a **90° rotation**. It is auto-detected: install it
-with `--no-display-overlay` and pick `--rotate left` or `--rotate right` by which way the panel is fitted.
+the cassette's x, so the flat-open posture needs a **90° rotation**. It is auto-detected: no overlay flag
+is needed; pick `--rotate left` or `--rotate right` by which way the panel is fitted.
 The alternative `r7_deck_waveshare_7in` deck uses the Waveshare 7inch DSI LCD (C), **1024 × 600 natively
-(landscape)**, which needs its overlay instead and no rotation. R5's lid carries the 5" Touch Display 2,
-also 720 × 1280 portrait.
+(landscape)**, which needs `--display-overlay` instead and no rotation. R5's lid carries the 5" Touch
+Display 2, also 720 × 1280 portrait.
 
 `--rotate left` means **90° counter-clockwise** (what "turn the screen left" means to a person). The kernel
 takes clockwise degrees, so the script maps it:
@@ -796,9 +796,11 @@ Mind the disk: the full English Wikipedia `maxi` archive is ~119 GB, Gutenberg `
     --library WHAT     host (default) or nomad
     --no-service       packages only
     --no-artwork       skip the graphical.target wallpaper/splash unit
+    --display-overlay  add the Waveshare DSI overlay (opt-in; the Touch Display 2
+                       is auto-detected)
     --no-display-overlay
-                       skip the Waveshare DSI overlay (for the r4 Touch Display 2)
-    --no-brightness    skip the Waveshare Brightness app
+                       leave the panel overlay alone (default)
+    --no-brightness    skip the Waveshare Brightness app (Waveshare panel only)
     --no-gui           skip the desktop app
     --no-wifi-switch   skip the desktop Wi-Fi mode switcher (client / AP / off)
     --no-update        skip the system upgrade
@@ -863,9 +865,11 @@ used with it.
 
 The display overlay edit was tested on synthetic `config.txt` files: a commented `vc4-kms-v3d`
 with `,cma-256` is uncommented in place, a missing one is inserted before the panel overlay, an
-existing `dsi0` panel line is rewritten, and a second run is a no-op. The Brightness installer was
-exercised against the real Waveshare zip with a stubbed `dpkg`; it copies the ARM64 binary, desktop
-file and icon. Neither has been run on the Pi with the panel attached yet.
+existing `dsi0` panel line is rewritten, and a second run is a no-op. It now runs only with
+`--display-overlay`; the default Touch Display 2 build skips the step. The Brightness installer
+was exercised against the real Waveshare zip with a stubbed `dpkg`; it copies the ARM64 binary,
+desktop file and icon, and now also requires `--display-overlay`. Neither has been run on the Pi
+with the panel attached yet.
 
 The artwork steps now live in `desktop-artwork.sh`; their verification is recorded in
 [ARTWORK.md](ARTWORK.md), including the container runs that produced the PNG and TGA.
