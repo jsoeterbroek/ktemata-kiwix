@@ -18,6 +18,7 @@ WHAT THE PAGE CAN DO
   ai        build KiwixRAG ZIM indexes and ask document/ZIM questions
   storage   filesystem use, archive count/size
   power     mains/battery state, estimated runtime and case temperature
+  display   Touch Display 2 backlight brightness (sysfs, 0-100 %)
 
 SAFETY
   - HTTP Basic auth from --auth-file; without one the server refuses to bind beyond
@@ -63,6 +64,10 @@ DEFAULT_PORT = 8081
 DEFAULT_AI_CLI = "/usr/local/bin/ktemata-ai"
 DEFAULT_UPS_TRAY = "/usr/local/bin/ktemata-ups-tray"
 W1_DIR = os.environ.get("KTEMATA_W1_DIR", "/sys/bus/w1/devices")
+# DSI backlight. The kernel names the device after the panel or its I2C address, so pick the
+# best candidate instead of hardcoding a name; KTEMATA_BACKLIGHT overrides the choice.
+BACKLIGHT_DIR = os.environ.get("KTEMATA_BACKLIGHT_DIR", "/sys/class/backlight")
+BACKLIGHT_NAME = os.environ.get("KTEMATA_BACKLIGHT", "")
 POWER_CACHE_SECONDS = 20.0
 
 # The public ask endpoint is deliberately unauthenticated for the kiosk library.
@@ -460,6 +465,90 @@ def power_state():
     return dict(payload)
 
 
+def backlight_devices():
+    """Backlight devices that expose both files we need, in name order."""
+    found = []
+    for path in sorted(glob.glob(os.path.join(BACKLIGHT_DIR, "*"))):
+        if not (
+            os.path.isfile(os.path.join(path, "brightness"))
+            and os.path.isfile(os.path.join(path, "max_brightness"))
+        ):
+            continue
+        found.append((os.path.basename(path), path))
+    return found
+
+
+def backlight_path():
+    """The selected backlight, or None. A DSI/panel name wins over any other candidate."""
+    devices = backlight_devices()
+    if not devices:
+        return None
+    if BACKLIGHT_NAME:
+        for name, path in devices:
+            if name == BACKLIGHT_NAME:
+                return path
+        return None
+
+    def score(item):
+        name = item[0].lower()
+        return (
+            ("dsi" in name) + ("panel" in name) + ("backlight" in name),
+            -len(name),
+        )
+
+    return max(devices, key=score)[1]
+
+
+def brightness_state():
+    path = backlight_path()
+    if not path:
+        payload = {"available": False, "reason": "missing"}
+        if BACKLIGHT_NAME:
+            payload["error"] = f"KTEMATA_BACKLIGHT={BACKLIGHT_NAME} not found"
+        return payload
+    name = os.path.basename(path)
+    try:
+        with open(os.path.join(path, "brightness"), encoding="ascii") as fh:
+            value = int(fh.read().strip())
+        with open(os.path.join(path, "max_brightness"), encoding="ascii") as fh:
+            maximum = int(fh.read().strip())
+    except (OSError, ValueError) as exc:
+        return {"available": False, "reason": "read", "device": name, "error": str(exc)}
+    if maximum <= 0:
+        return {"available": False, "reason": "invalid", "device": name}
+    value = max(0, min(value, maximum))
+    return {
+        "available": True,
+        "device": name,
+        "value": value,
+        "max": maximum,
+        "percent": int(round(value * 100 / maximum)),
+    }
+
+
+def set_brightness(percent):
+    """Write a 0-100 % level to the selected backlight and return the new state."""
+    if isinstance(percent, bool) or not isinstance(percent, (int, float)):
+        raise AdminError(HTTPStatus.BAD_REQUEST, "percent must be a number from 0 to 100")
+    if not 0 <= percent <= 100:
+        raise AdminError(HTTPStatus.BAD_REQUEST, "percent must be between 0 and 100")
+    path = backlight_path()
+    if not path:
+        raise AdminError(HTTPStatus.SERVICE_UNAVAILABLE, "no backlight device found")
+    state = brightness_state()
+    if not state.get("available"):
+        raise AdminError(HTTPStatus.SERVICE_UNAVAILABLE, "the backlight is not readable")
+    maximum = int(state["max"])
+    raw = int(round(float(percent) * maximum / 100.0))
+    raw = max(0, min(maximum, raw))
+    try:
+        with open(os.path.join(path, "brightness"), "w", encoding="ascii") as fh:
+            fh.write(f"{raw}\n")
+    except OSError as exc:
+        raise AdminError(HTTPStatus.INTERNAL_SERVER_ERROR, f"cannot write the backlight: {exc}")
+    return brightness_state()
+
+
 def case_temp_state():
     """DS18B20 on the 1-Wire bus; the kernel reports millidegrees in the temp file."""
     for path in sorted(glob.glob(os.path.join(W1_DIR, "28-*", "temp"))):
@@ -529,6 +618,7 @@ def build_state(cfg):
         "library_port": cfg.library_port,
         "power": power_state(),
         "case": case_temp_state(),
+        "brightness": brightness_state(),
     }
 
 
@@ -773,6 +863,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({"ok": True, "version": VERSION})
             elif path == "/api/state":
                 self.send_json(build_state(self.cfg))
+            elif path == "/api/brightness":
+                self.send_json(brightness_state())
             elif path == "/api/ai/status":
                 self.send_json(ai_status(self.cfg))
             elif path == "/api/ai/zim-index":
@@ -821,6 +913,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(
                     {"ok": True, "output": output, "service": service_state(self.cfg)},
                 )
+            elif path == "/api/brightness":
+                payload = self.body_json()
+                self.send_json(set_brightness(payload.get("percent")))
             elif path == "/api/reindex":
                 payload = self.body_json()
                 output = self.library.reindex()

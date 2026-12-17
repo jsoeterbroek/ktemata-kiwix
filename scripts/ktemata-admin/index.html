@@ -64,9 +64,14 @@
     </article>
 
     <article class="metric">
-      <span class="label">Power</span>
+      <span class="label">Power &amp; display</span>
       <strong id="power-value">reading…</strong>
       <span class="detail" id="power-detail">checking the battery…</span>
+      <div class="brightness" id="brightness-box" hidden>
+        <input id="brightness" type="range" min="0" max="100" step="1"
+               aria-label="Display brightness" disabled>
+        <span class="detail" id="brightness-detail">reading the backlight…</span>
+      </div>
     </article>
   </section>
 

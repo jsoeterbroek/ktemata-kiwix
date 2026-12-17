@@ -185,6 +185,21 @@ main { max-width: 1180px; margin: 0 auto; }
 
 .mini-actions { display: flex; gap: .35rem; margin-top: auto; flex-wrap: wrap; }
 
+.brightness {
+  display: flex;
+  flex-direction: column;
+  gap: .2rem;
+  margin-top: auto;
+  padding-top: .45rem;
+  border-top: 1px solid var(--line-soft);
+}
+.brightness[hidden] { display: none; }
+.brightness input[type="range"] {
+  width: 100%;
+  margin: .1rem 0;
+  accent-color: var(--accent);
+}
+
 button {
   cursor: pointer;
   border: 1px solid var(--line);

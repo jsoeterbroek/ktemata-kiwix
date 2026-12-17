@@ -35,8 +35,9 @@ sign in with the credentials from `/etc/ktemata/admin.conf`. The header also has
 theme button; the choice is kept in the browser.
 
 It lists every `*.zim` with its size, mtime and whether the current `library.xml` knows it, and
-shows a **Storage & archives** box (filesystem use plus archive count/size) and a **Power** box
-(on power or on battery, battery percentage, and estimated runtime when discharging). It can:
+shows a **Storage & archives** box (filesystem use plus archive count/size) and a **Power &
+display** box (on power or on battery, battery percentage, estimated runtime when discharging, and
+a **0–100 % backlight slider** for the Touch Display 2). It can:
 
 - **upload** archives by drag-and-drop. Transfers are chunked (8 MiB) and resumable: an interrupted
   upload leaves `<name>.zim.part`, and dropping the same file again continues where it stopped.
@@ -61,9 +62,10 @@ sudo cat /etc/ktemata/admin.conf     # KTEMATA_ADMIN_USER=ktemata, KTEMATA_ADMIN
 ```
 
 The password is generated once on first install (36 hex characters) and kept on re-runs. HTTP
-Basic auth protects every route. The unit runs as root because it writes `/srv/kiwix/zim` and
-rebuilds `/var/lib/kiwix/library.xml`; `ProtectSystem=strict` leaves everything else read-only,
-and the password file is mode 0600.
+Basic auth protects every route. The unit runs as root because it writes `/srv/kiwix/zim`,
+rebuilds `/var/lib/kiwix/library.xml` and writes the panel backlight under
+`/sys/class/backlight`; `ProtectSystem=strict` keeps the rest of the disk read-only (only
+`ProtectKernelTunables` is off, for that backlight write), and the password file is mode 0600.
 
 There is **no TLS**. A password and ZIM payload cross the network in the clear. Keep the admin
 page on the hotspot or a trusted LAN, or bind it to loopback and use an SSH tunnel:
@@ -362,7 +364,7 @@ hciconfig -a 2>/dev/null           # nothing
 | 6b | Clone/update **Ktemata Reader** and install it in the desktop user's environment; then write the **Ktemata Library** icon (`firefox --kiosk http://127.0.0.1:8080/`) — after the reader, which deletes an older copy of that shortcut | `--no-gui` skips it; works with host and NOMAD libraries; no icon when Firefox is absent |
 | 6c | **Write and enable `ktemata-artwork.service`**: wallpaper + boot splash at `graphical.target` — see [ARTWORK.md](ARTWORK.md) | `--no-artwork` |
 | 6d | **Optionally add the Waveshare 7inch DSI LCD (C) overlay** (`vc4-kms-dsi-waveshare-panel,7_0_inchC,i2c1`) and ensure `vc4-kms-v3d`. The R7 default Touch Display 2 is auto-detected and needs no overlay | `--display-overlay` (opt-in); the default leaves `config.txt` alone |
-| 6e | **Optionally install Waveshare's Brightness app** and the Qt5 libs it needs — Waveshare panel only | `--display-overlay` enables it; `--no-brightness`, `--no-gui` |
+| 6e | **Optionally install Waveshare's Brightness app** and the Qt5 libs it needs — Waveshare panel only; the Touch Display 2 uses the admin's brightness slider | `--display-overlay` enables it; `--no-brightness`, `--no-gui` |
 | 7 | Set the display rotation (console mode follows the panel: 720 × 1280 for the Touch Display 2, 1024 × 600 for the Waveshare) | `--rotate left\|right\|inverted\|normal` |
 | 8 | Optionally install the kiosk launcher + autostart | `--kiosk` |
 | 9 | Enable GDM automatic login for the `ktemata` account | `--no-autologin`, `--autologin-user` |
@@ -501,11 +503,17 @@ to `config.txt` (idempotent, one live line each, `.ktemata.bak` once), then rebo
 Pi's touch bus; it is separate from the UPS Module 3S I²C bus. The panel is 1024 × 600 and gets the
 mode from the overlay; `--rotate` only writes `video=DSI-1:1024x600M@60,rotate=…` for the console.
 
-The Brightness step mirrors Waveshare's `install.sh`: it downloads
-<https://files.waveshare.com/wiki/common/Brightness.zip>, copies the matching ARM64/ARMHF Qt
-binary, desktop file and icon into `/usr/share/applications`, and adds the Qt5 Core/Gui/Widgets
-and libGL packages when the archive has them. The app then appears under *Start Menu → Accessories
-→ Brightness*. It is skipped with `--no-gui`; the terminal equivalent always works:
+The Touch Display 2 is controlled from the admin's **Power & display** box: a 0–100 % slider
+writes `/sys/class/backlight/<device>/brightness`, scaled to that device's `max_brightness`. The
+device is auto-selected (a DSI/panel name wins); set `KTEMATA_BACKLIGHT=<name>` to override it.
+The slider is hidden when no backlight device is present.
+
+The Waveshare deck can also use Waveshare's own Brightness app; it mirrors their `install.sh`: it
+downloads <https://files.waveshare.com/wiki/common/Brightness.zip>, copies the matching
+ARM64/ARMHF Qt binary, desktop file and icon into `/usr/share/applications`, and adds the Qt5
+Core/Gui/Widgets and libGL packages when the archive has them. The app then appears under *Start
+Menu → Accessories → Brightness*. It is installed only with `--display-overlay` and skipped with
+`--no-gui`; the terminal equivalent always works:
 
 ```bash
 echo 100 | sudo tee /sys/class/backlight/*/brightness   # 0..255

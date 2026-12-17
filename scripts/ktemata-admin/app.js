@@ -38,6 +38,7 @@ const ui = {
   uploading: false,
   reindexing: false,
   busyService: false,
+  brightnessTouched: 0,
   lastFetchError: 0,
   seq: 0,
   aiInstalled: null,
@@ -173,6 +174,7 @@ function applyState(data) {
   renderStorage(data.disk);
   renderCount(data.zims);
   renderPower(data.power, data.case);
+  renderBrightness(data.brightness);
   renderService(data.service);
   renderIndex(data.index, data.zims);
   renderTable(data.zims);
@@ -236,6 +238,54 @@ function renderPower(power, caseState) {
     detail.textContent = 'The battery gauge does not report a state.';
   }
   if (caseSuffix) detail.textContent += caseSuffix;
+}
+
+function renderBrightness(state) {
+  const box = $('#brightness-box');
+  const input = $('#brightness');
+  const detail = $('#brightness-detail');
+  if (!box || !input || !detail) return;
+  box.hidden = false;
+  if (!state || state.available === false) {
+    input.disabled = true;
+    detail.textContent = state?.reason === 'missing'
+      ? 'No backlight device; check the DSI panel or KTEMATA_BACKLIGHT.'
+      : 'The backlight is not readable.';
+    return;
+  }
+  input.disabled = false;
+  const percent = Math.max(0, Math.min(100, Math.round(Number(state.percent) || 0)));
+  // Do not snap the slider back while the user is dragging it, or just after a write.
+  if (Date.now() - ui.brightnessTouched > 2500 && document.activeElement !== input) {
+    input.value = String(percent);
+  }
+  input.setAttribute('aria-valuetext', `${percent}%`);
+  detail.textContent = `Display ${percent}% \u00b7 ${state.device} (${state.value}/${state.max})`;
+}
+
+let brightnessTimer = 0;
+
+function setupBrightness() {
+  const input = $('#brightness');
+  if (!input) return;
+  input.addEventListener('input', () => {
+    ui.brightnessTouched = Date.now();
+    $('#brightness-detail').textContent = `Display ${input.value}%`;
+    clearTimeout(brightnessTimer);
+    brightnessTimer = setTimeout(async () => {
+      try {
+        const state = await api('/api/brightness', {
+          method: 'POST',
+          json: { percent: Number(input.value) },
+        });
+        ui.brightnessTouched = Date.now();
+        renderBrightness(state);
+      } catch (err) {
+        toast(`Brightness: ${err.message}`, 'bad');
+        refresh();
+      }
+    }, 250);
+  });
 }
 
 const SERVICE_WORDS = {
@@ -954,6 +1004,7 @@ $('#clear-done').addEventListener('click', () => {
   $('#queue-panel').hidden = ui.queue.length === 0;
 });
 $('#ai-form').addEventListener('submit', askAi);
+setupBrightness();
 
 // Drag and drop anywhere on the page.
 let dragDepth = 0;
