@@ -250,6 +250,23 @@ if $WITH_ADMIN; then
         fi
     fi
 
+    if $DRY_RUN; then
+        log_info "[dry-run] write /usr/share/applications/ktemata-admin.desktop"
+    else
+        install -d -m 0755 /usr/share/applications
+        cat >/usr/share/applications/ktemata-admin.desktop <<EOF
+[Desktop Entry]
+Type=Application
+Name=Ktemata Admin
+Comment=Manage archives, Kiwix and the offline AI
+Exec=xdg-open http://127.0.0.1:$ADMIN_PORT/
+Icon=preferences-system-network
+Terminal=false
+Categories=System;Settings;Network;
+EOF
+        chmod 0644 /usr/share/applications/ktemata-admin.desktop
+    fi
+
     admin_unit=/etc/systemd/system/$ADMIN_SERVICE.service
     if $DRY_RUN; then
         log_info "[dry-run] write $admin_unit (admin on :$ADMIN_PORT)"
