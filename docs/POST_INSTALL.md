@@ -44,8 +44,8 @@ information boxes:
 
 - **Categories**: titles per category, counted from the `_category:` tags in `library.xml`, so
   the numbers match what the reader shows after the last rebuild;
-- **System**: the device's date, weekday, time, timezone, uptime, clock sync (NTP or RTC), OS,
-  kernel and load. The time is the device's, not the browser's.
+- **System**: the device's date, weekday, time, timezone, uptime, clock sync (NTP or RTC), OS and
+  load. The time is the device's, not the browser's.
 
 It can:
 

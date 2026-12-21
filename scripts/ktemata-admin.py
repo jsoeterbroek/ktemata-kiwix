@@ -18,7 +18,7 @@ WHAT THE PAGE CAN DO
   ai        build KiwixRAG ZIM indexes and ask document/ZIM questions
   storage   filesystem use, archive count/size
   categories titles per category, from the `_category:` tags in library.xml
-  system    device date, time, timezone, uptime, clock sync, host, OS, kernel and load
+  system    device date, time, timezone, uptime, clock sync, host, OS and load
   power     mains/battery state, estimated runtime and case temperature
   display   Touch Display 2 backlight brightness (sysfs, 0-100 %)
 
@@ -493,7 +493,6 @@ def system_state():
         "rtc": os.path.exists("/dev/rtc0"),
         "hostname": uname.nodename,
         "os": os_name(),
-        "kernel": uname.release,
         "load": load,
     }
 
