@@ -85,3 +85,56 @@ class BacklightTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CategoryTests(unittest.TestCase):
+    def state(self, xml):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "library.xml"
+            if xml is not None:
+                path.write_text(xml)
+
+            class Cfg:
+                library_xml = str(path)
+
+            return admin.category_state(Cfg)
+
+    def test_counts_titles_per_category(self):
+        state = self.state(
+            '<library version="20110515">'
+            '<book id="1" path="a.zim" category="wikipedia" tags="_category:wikipedia"/>'
+            '<book id="2" path="b.zim" tags="_ftindex:yes;_category:gutenberg"/>'
+            '<book id="3" path="c.zim" tags="_category:gutenberg"/>'
+            '<book id="4" path="d.zim" tags="maps"/>'
+            '<book id="5" path="e.zim" category="other_stuff"/>'
+            "</library>"
+        )
+        self.assertTrue(state["available"])
+        self.assertEqual(state["titles"], 5)
+        self.assertEqual(
+            state["categories"],
+            [
+                {"name": "gutenberg", "titles": 2},
+                {"name": "other stuff", "titles": 1},
+                {"name": "wikipedia", "titles": 1},
+                {"name": "uncategorised", "titles": 1},
+            ],
+        )
+
+    def test_missing_index_is_not_an_error_page(self):
+        state = self.state(None)
+        self.assertFalse(state["available"])
+        self.assertEqual(state["error"], "no index yet")
+
+    def test_broken_index_reports_the_parse_error(self):
+        state = self.state("<library><book")
+        self.assertFalse(state["available"])
+        self.assertTrue(state["error"])
+
+
+class SystemTests(unittest.TestCase):
+    def test_reports_clock_and_host(self):
+        state = admin.system_state()
+        for key in ("epoch", "utc_offset", "tz_abbr", "timezone", "uptime", "hostname", "kernel"):
+            self.assertIn(key, state)
+        self.assertAlmostEqual(state["epoch"], admin.time.time(), delta=5)

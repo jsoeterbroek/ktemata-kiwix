@@ -5,8 +5,8 @@
 # installs KiwixRAG (brunuff, https://github.com/brunuff/KiwixRAG) for ZIM retrieval,
 # writes /etc/ktemata/ai.conf, and enables a timer that re-indexes the configured document roots
 # (default: /var/lib/kiwix and /srv/kiwix/zim). Nothing is exposed on the network: Ollama stays on
-# localhost and the CLI is local. The library admin can build ZIM indexes and call
-# `ktemata-ai ask --json`.
+# localhost and the CLI is local. Questions go through the kiosk library and the CLI; the library
+# admin no longer has an Ask form.
 #
 #   sudo ./install_ai.sh --yes
 #   sudo ./install_ai.sh --model llama3.2:1b --no-ingest
@@ -243,12 +243,12 @@ install_admin_assets() {
             "$dir/ktemata-admin.py" /usr/local/bin/ktemata-admin
         if have_systemd && systemctl cat "$ADMIN_SERVICE.service" >/dev/null 2>&1; then
             run systemctl restart "$ADMIN_SERVICE.service"
-            log_ok "library admin updated and restarted (Ask the library)"
+            log_ok "library admin updated and restarted"
         else
-            log_ok "library admin updated (Ask the library); restart it manually"
+            log_ok "library admin updated; restart it manually"
         fi
     else
-        log_ok "library admin UI updated (Ask the library)"
+        log_ok "library admin UI updated"
     fi
 }
 
@@ -458,10 +458,8 @@ summary() {
         printf '  zim index  built off-device with Alexandria: make rag ZIM=FILE\n'
         printf '  zim ask    ktemata-ai zim-ask --zim FILE "..." (model %s)\n' "$AI_ZIM_MODEL"
         printf '  credit     https://github.com/brunuff/KiwixRAG\n'
-        printf '  admin      the library admin on :8081 has one Ask form (Documents/ZIM) and AI index controls\n'
     else
         printf '  zim        not installed (--no-kiwixrag)\n'
-        printf '  admin      the library admin on :8081 has Ask the library\n'
     fi
     if $NO_SERVICE; then
         printf '  timer      not installed (--no-service)\n'
