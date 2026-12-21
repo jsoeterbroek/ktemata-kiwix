@@ -18,7 +18,7 @@ WHAT THE PAGE CAN DO
   ai        build KiwixRAG ZIM indexes and ask document/ZIM questions
   storage   filesystem use, archive count/size
   categories titles per category, from the `_category:` tags in library.xml
-  system    device date, time, timezone, uptime, clock sync, host, OS and load
+  system    device date, time, timezone, uptime, clock sync, host, release, OS and load
   power     mains/battery state, estimated runtime and case temperature
   display   Touch Display 2 backlight brightness (sysfs, 0-100 %)
 
@@ -72,6 +72,8 @@ BACKLIGHT_DIR = os.environ.get("KTEMATA_BACKLIGHT_DIR", "/sys/class/backlight")
 BACKLIGHT_NAME = os.environ.get("KTEMATA_BACKLIGHT", "")
 POWER_CACHE_SECONDS = 20.0
 CLOCK_CACHE_SECONDS = 60.0
+# Hardware release shown next to the host name, one line such as "R7".
+RELEASE_FILE = os.environ.get("KTEMATA_RELEASE_FILE", "/etc/ktemata/release")
 UNCATEGORISED = "uncategorised"
 
 # The public ask endpoint is deliberately unauthenticated for the kiosk library.
@@ -430,6 +432,14 @@ def timezone_name():
     return ""
 
 
+def device_release():
+    try:
+        with open(RELEASE_FILE, encoding="utf-8") as fh:
+            return fh.readline().strip()[:32]
+    except OSError:
+        return ""
+
+
 def os_name():
     try:
         with open("/etc/os-release", encoding="utf-8") as fh:
@@ -492,6 +502,7 @@ def system_state():
         "ntp_synced": clock_sync(),
         "rtc": os.path.exists("/dev/rtc0"),
         "hostname": uname.nodename,
+        "release": device_release(),
         "os": os_name(),
         "load": load,
     }

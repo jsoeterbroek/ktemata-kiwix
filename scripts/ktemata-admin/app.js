@@ -447,7 +447,7 @@ const FMT_SINCE = new Intl.DateTimeFormat('en-GB', {
 function renderSystem(sys) {
   if (!sys) return;
   ui.clock = { ...sys, receivedAt: Date.now() };
-  $('#sys-host').textContent = sys.hostname || '–';
+  $('#sys-host').textContent = [sys.hostname, sys.release].filter(Boolean).join(' · ') || '–';
   const zone = [sys.timezone, sys.tz_abbr, utcOffset(sys.utc_offset)].filter(Boolean);
   $('#sys-tz').textContent = zone.join(' · ');
   let clock = sys.ntp_synced === true ? 'synchronised (NTP)'
