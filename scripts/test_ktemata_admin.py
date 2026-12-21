@@ -139,3 +139,13 @@ class SystemTests(unittest.TestCase):
             self.assertIn(key, state)
         self.assertNotIn("kernel", state)
         self.assertAlmostEqual(state["epoch"], admin.time.time(), delta=5)
+
+    def test_reads_the_release_file(self):
+        old = admin.RELEASE_FILE
+        self.addCleanup(setattr, admin, "RELEASE_FILE", old)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "release"
+            admin.RELEASE_FILE = str(path)
+            self.assertEqual(admin.system_state()["release"], "")
+            path.write_text("R7\n")
+            self.assertEqual(admin.system_state()["release"], "R7")

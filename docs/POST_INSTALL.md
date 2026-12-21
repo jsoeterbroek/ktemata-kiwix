@@ -44,8 +44,10 @@ information boxes:
 
 - **Categories**: titles per category, counted from the `_category:` tags in `library.xml`, so
   the numbers match what the reader shows after the last rebuild;
-- **System**: the device's date, weekday, time, timezone, uptime, clock sync (NTP or RTC), OS and
-  load. The time is the device's, not the browser's.
+- **System**: the host name and hardware release, the device's date, weekday, time, timezone,
+  uptime, clock sync (NTP or RTC), OS and load. The time is the device's, not the browser's. The
+  release is one line, e.g. `R7`, in `/etc/ktemata/release`; without the file only the host
+  name shows.
 
 It can:
 
