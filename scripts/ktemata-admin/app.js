@@ -3,11 +3,6 @@
 const CHUNK = 8 * 1024 * 1024;
 const POLL_MS = 5000;
 
-const ICONS = {
-  download: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v10m0 0-4-4m4 4 4-4M4 16h12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-  trash: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 6h12M8 6V4h4v2m-6 0 .7 10h6.6L14 6M8.5 9v4m3-4v4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-};
-
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 const THEME_KEY = 'ktemata-theme';
@@ -33,7 +28,7 @@ applyTheme(document.documentElement.dataset.theme || 'dark');
 
 const ui = {
   state: null,
-  filter: '',
+  clock: null,
   queue: [],
   uploading: false,
   reindexing: false,
@@ -41,9 +36,6 @@ const ui = {
   brightnessTouched: 0,
   lastFetchError: 0,
   seq: 0,
-  aiInstalled: null,
-  aiStates: new Map(),
-  sort: { key: '', dir: 1 },
 };
 
 /* ------------------------------------------------------------------ utils */
@@ -75,18 +67,6 @@ function relTime(seconds) {
     if (delta >= size) return `${Math.floor(delta / size)}${label} ago`;
   }
   return 'just now';
-}
-
-function absTime(seconds) {
-  return new Date(seconds * 1000).toLocaleString();
-}
-
-function archiveLabel(name) {
-  const match = /^gutenberg-[0-9]+-(.+)$/i.exec(name);
-  if (!match) return name;
-  const title = match[1].replace(/\.zim$/i, '');
-  if (!title) return name;
-  return title.length > 24 ? `${title.slice(0, 24)}..` : title;
 }
 
 function toast(message, kind = '') {
@@ -177,8 +157,10 @@ function applyState(data) {
   renderBrightness(data.brightness);
   renderService(data.service);
   renderIndex(data.index, data.zims);
-  renderTable(data.zims);
+  renderEmpty(data.zims);
   renderParts(data.parts);
+  renderCategories(data.categories);
+  renderSystem(data.system);
 }
 
 function renderStorage(disk) {
@@ -386,124 +368,111 @@ function renderIndex(index, zims) {
   }
 }
 
-function aiStateFor(zim) {
-  const state = ui.aiStates.get(zim.name);
-  return {
-    indexed: Boolean(zim.ai_indexed) || Boolean(state?.indexed),
-    stale: Boolean(state?.stale),
-  };
+function renderEmpty(zims) {
+  $('#zims-empty').hidden = zims.length !== 0;
 }
 
-function sortValue(zim, key) {
-  if (key === 'size') return Number(zim.size) || 0;
-  if (key === 'mtime') return Number(zim.mtime) || 0;
-  if (key === 'ai') {
-    if (ui.aiInstalled === false) return 0;
-    return aiStateFor(zim).indexed ? 2 : 1;
+/* ------------------------------------------------------------------ categories */
+function renderCategories(state) {
+  const list = $('#cat-list');
+  const summary = $('#cat-summary');
+  list.replaceChildren();
+  if (!state || !state.available) {
+    summary.textContent = state && state.error
+      ? `no categories: ${state.error}`
+      : 'no categories yet — rebuild the index';
+    return;
   }
-  return 0;
-}
-
-function sortedZims(zims) {
-  if (!ui.sort.key) return [...zims];
-  const dir = ui.sort.dir;
-  return [...zims].sort((a, b) => {
-    const delta = sortValue(a, ui.sort.key) - sortValue(b, ui.sort.key);
-    if (delta) return delta * dir;
-    return a.name.localeCompare(b.name);
-  });
-}
-
-function updateSortHeaders() {
-  for (const button of $$('.sort')) {
-    const th = button.closest('th');
-    const active = button.dataset.sort === ui.sort.key;
-    if (th) th.setAttribute('aria-sort', active ? (ui.sort.dir > 0 ? 'ascending' : 'descending') : 'none');
-    const mark = $('.sort-mark', button);
-    if (mark) mark.textContent = active ? (ui.sort.dir > 0 ? '▲' : '▼') : '';
+  const cats = state.categories;
+  const titles = state.titles;
+  summary.textContent = `${titles} ${titles === 1 ? 'title' : 'titles'} in ${cats.length} `
+    + `${cats.length === 1 ? 'category' : 'categories'}`;
+  const max = Math.max(1, ...cats.map((c) => c.titles));
+  for (const cat of cats) {
+    const li = document.createElement('li');
+    const name = document.createElement('span');
+    name.className = 'cat-name';
+    name.textContent = cat.name;
+    const count = document.createElement('span');
+    count.className = 'cat-count';
+    count.textContent = String(cat.titles);
+    const bar = document.createElement('span');
+    bar.className = 'cat-bar';
+    bar.style.width = `${(cat.titles / max) * 100}%`;
+    bar.setAttribute('aria-hidden', 'true');
+    li.append(name, count, bar);
+    list.append(li);
   }
 }
 
-function renderTable(zims) {
-  const rows = $('#rows');
-  const sorted = sortedZims(zims);
-  rows.replaceChildren();
-  const empty = $('#zims-empty');
-  empty.hidden = zims.length !== 0;
-  $('#zim-table').hidden = zims.length === 0;
+/* ------------------------------------------------------------------ system */
+const DAY_S = 86400;
 
-  for (const zim of sorted) {
-    const tr = document.createElement('tr');
-    tr.dataset.name = zim.name.toLowerCase();
+function utcOffset(seconds) {
+  const sign = seconds < 0 ? '−' : '+';
+  const abs = Math.abs(seconds);
+  const h = String(Math.floor(abs / 3600)).padStart(2, '0');
+  const m = String(Math.floor((abs % 3600) / 60)).padStart(2, '0');
+  return `UTC${sign}${h}:${m}`;
+}
 
-    const name = document.createElement('td');
-    name.className = 'name';
-    const nameSpan = document.createElement('span');
-    nameSpan.className = 'name';
-    nameSpan.textContent = archiveLabel(zim.name);
-    nameSpan.title = zim.name;
-    name.append(nameSpan);
+function duration(seconds) {
+  const s = Math.max(0, Math.floor(seconds));
+  const d = Math.floor(s / DAY_S);
+  const h = Math.floor((s % DAY_S) / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (d) return `${d} d ${h} h ${m} min`;
+  if (h) return `${h} h ${m} min`;
+  return `${m} min`;
+}
 
-    const size = document.createElement('td');
-    size.className = 'num';
-    size.textContent = fmt(zim.size);
+// The device's wall clock, not the browser's: the admin is usually opened from a laptop.
+// The server sends its epoch and UTC offset; shifting by the offset and formatting in UTC
+// shows device-local time without trusting the browser to know the zone.
+function deviceDate(epochSeconds, offset) {
+  return new Date((epochSeconds + offset) * 1000);
+}
 
-    const when = document.createElement('td');
-    when.className = 'when';
-    when.textContent = relTime(zim.mtime);
-    when.title = absTime(zim.mtime);
+const FMT_DATE = new Intl.DateTimeFormat('en-GB', {
+  weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
+});
+const FMT_TIME = new Intl.DateTimeFormat('en-GB', {
+  hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZone: 'UTC',
+});
+const FMT_SINCE = new Intl.DateTimeFormat('en-GB', {
+  weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+  hour12: false, timeZone: 'UTC',
+});
 
-    const ai = document.createElement('td');
-    ai.className = 'ai';
-    const state = aiStateFor(zim);
-    let aiTone = 'warn';
-    let aiText = 'Not indexed';
-    let aiTitle =
-      'No KiwixRAG vector index — build one off-device with Alexandria (make rag ZIM=…) and copy it in';
-    if (ui.aiInstalled === false) {
-      aiTone = 'bad';
-      aiText = 'Unavailable';
-      aiTitle = 'KiwixRAG is not installed — run install_ai.sh';
-    } else if (state.stale) {
-      aiText = 'Stale';
-      aiTitle =
-        'The archive changed after its index was built — rebuild it with Alexandria and copy it in';
-    } else if (state.indexed) {
-      aiTone = 'ok';
-      aiText = 'Indexed';
-      aiTitle = 'KiwixRAG vector index is ready';
-    }
-    const aiBadge = document.createElement('span');
-    aiBadge.className = `badge ${aiTone}`;
-    aiBadge.textContent = aiText;
-    aiBadge.title = aiTitle;
-    ai.append(aiBadge);
+function renderSystem(sys) {
+  if (!sys) return;
+  ui.clock = { ...sys, receivedAt: Date.now() };
+  $('#sys-host').textContent = sys.hostname || '–';
+  const zone = [sys.timezone, sys.tz_abbr, utcOffset(sys.utc_offset)].filter(Boolean);
+  $('#sys-tz').textContent = zone.join(' · ');
+  let clock = sys.ntp_synced === true ? 'synchronised (NTP)'
+    : sys.ntp_synced === false ? 'not synchronised' : 'sync unknown';
+  if (sys.ntp_synced !== true) clock += sys.rtc ? ' · running on the RTC' : ' · no RTC';
+  $('#sys-clock').textContent = clock;
+  $('#sys-os').textContent = [sys.os, sys.kernel && `kernel ${sys.kernel}`].filter(Boolean).join(' · ') || '–';
+  $('#sys-load').textContent = sys.load ? sys.load.map((x) => x.toFixed(2)).join('  ') : '–';
+  tickClock();
+}
 
-    const act = document.createElement('td');
-    act.className = 'act';
-
-    const download = document.createElement('a');
-    download.className = 'icon';
-    download.href = `/api/download?name=${encodeURIComponent(zim.name)}`;
-    download.setAttribute('download', zim.name);
-    download.setAttribute('aria-label', `Download ${zim.name}`);
-    download.title = 'Download';
-    download.innerHTML = ICONS.download;
-
-    const del = document.createElement('button');
-    del.type = 'button';
-    del.className = 'icon danger';
-    del.setAttribute('aria-label', `Delete ${zim.name}`);
-    del.title = 'Delete';
-    del.innerHTML = ICONS.trash;
-    del.addEventListener('click', () => deleteZim(zim.name));
-
-    act.append(download, del);
-    tr.append(name, size, when, ai, act);
-    rows.append(tr);
+function tickClock() {
+  const c = ui.clock;
+  if (!c) return;
+  const now = c.epoch + (Date.now() - c.receivedAt) / 1000;
+  const local = deviceDate(now, c.utc_offset);
+  $('#sys-date').textContent = FMT_DATE.format(local);
+  $('#sys-time').textContent = FMT_TIME.format(local);
+  if (c.uptime == null) {
+    $('#sys-uptime').textContent = '–';
+  } else {
+    const up = c.uptime + (now - c.epoch);
+    $('#sys-uptime').textContent =
+      `${duration(up)} · since ${FMT_SINCE.format(deviceDate(c.boot, c.utc_offset))}`;
   }
-  updateSortHeaders();
-  applyFilter();
 }
 
 function renderParts(parts) {
@@ -526,30 +495,6 @@ function renderParts(parts) {
     discard.addEventListener('click', () => discardPart(part.name, part.size));
     li.append(name, meta, discard);
     list.append(li);
-  }
-}
-
-function applyFilter() {
-  const needle = ui.filter.trim().toLowerCase();
-  $$('#rows tr').forEach((row) => {
-    row.classList.toggle('hidden', Boolean(needle) && !row.dataset.name.includes(needle));
-  });
-}
-
-/* ------------------------------------------------------------------ actions */
-async function deleteZim(name) {
-  const ok = await confirmAction({
-    title: 'Delete archive?',
-    text: `${name}\n\nThe file is removed from the library. Rebuild the index afterwards so kiwix-serve stops advertising it.`,
-    ok: 'Delete',
-  });
-  if (!ok) return;
-  try {
-    await api(`/api/zim?name=${encodeURIComponent(name)}`, { method: 'DELETE' });
-    toast(`Deleted ${name}`, 'good');
-    await refresh();
-  } catch (err) {
-    toast(`Delete failed: ${err.message}`, 'bad');
   }
 }
 
@@ -598,10 +543,7 @@ async function serviceAction(action) {
 async function reindex() {
   if (ui.reindexing) return;
   ui.reindexing = true;
-  if (ui.state) {
-    renderIndex(ui.state.index, ui.state.zims);
-    renderTable(ui.state.zims);
-  }
+  if (ui.state) renderIndex(ui.state.index, ui.state.zims);
   try {
     const result = await api('/api/reindex', { method: 'POST', json: { restart: true } });
     const line = (result.output || '')
@@ -848,142 +790,11 @@ async function runUpload(item) {
   toast(`Uploaded ${item.name} — rebuild the index to publish it`, 'good');
 }
 
-/* ------------------------------------------------------------------ offline AI */
-function setAiControls(enabled, reason = '') {
-  const input = $('#ai-question');
-  const button = $('#ai-ask');
-  input.disabled = !enabled;
-  button.disabled = !enabled;
-  input.title = enabled ? '' : reason;
-  button.title = enabled ? '' : reason;
-}
-
-async function refreshAiStatus() {
-  const label = $('#ai-status');
-  try {
-    const state = await api('/api/ai/status');
-    if (!state || state.installed === false) {
-      ui.aiInstalled = false;
-      if (ui.state) renderTable(ui.state.zims);
-      label.textContent = 'offline AI is not installed — run install_ai.sh';
-      setAiControls(false, 'offline AI is not installed');
-      return;
-    }
-    if (state.error) {
-      ui.aiInstalled = null;
-      if (ui.state) renderTable(ui.state.zims);
-      label.textContent = `offline AI · ${state.error}`;
-      setAiControls(false, state.error);
-      return;
-    }
-
-    const rag = state.kiwixrag;
-    const zims = (rag?.zims || []).filter((zim) => zim.indexed);
-    ui.aiInstalled = Boolean(rag && rag.installed);
-    ui.aiStates = new Map(
-      (rag?.zims || []).map((zim) => [
-        zim.name,
-        {
-          indexed: Boolean(zim.indexed),
-          stale: Boolean(zim.stale),
-        },
-      ]),
-    );
-    if (ui.state) renderTable(ui.state.zims);
-
-    if (!rag?.installed) {
-      label.textContent = 'offline AI · KiwixRAG is not installed';
-      setAiControls(false, 'KiwixRAG is not installed');
-      return;
-    }
-    if (!state.ollama) {
-      label.textContent = 'offline AI · Ollama is not running';
-      setAiControls(false, 'Ollama is not running');
-      return;
-    }
-    if (!zims.length) {
-      label.textContent = 'offline AI · no indexed ZIM yet — build one with Alexandria (make rag)';
-      setAiControls(false, 'No indexed ZIM');
-      return;
-    }
-
-    const models = state.ollama_models || [];
-    const hasModel = (wanted) =>
-      Boolean(wanted) &&
-      models.some((name) => name === wanted || name.startsWith(`${wanted}:`));
-    if (!hasModel(rag.model)) {
-      label.textContent = 'offline AI · model not pulled — see docs/OFFLINE_AI.md';
-      setAiControls(false, 'The KiwixRAG model is not pulled');
-      return;
-    }
-
-    label.textContent = `offline AI · ${rag.indexed}/${rag.files} ZIM AI · ${rag.model}`;
-    setAiControls(true);
-  } catch (err) {
-    ui.aiInstalled = null;
-    if (ui.state) renderTable(ui.state.zims);
-    label.textContent = `offline AI · ${err.message}`;
-    setAiControls(false, err.message);
-  }
-}
-
-async function askAi(event) {
-  event.preventDefault();
-  const input = $('#ai-question');
-  const button = $('#ai-ask');
-  const box = $('#ai-answer');
-  const text = $('#ai-text');
-  const sources = $('#ai-sources');
-  const question = input.value.trim();
-  if (!question) return;
-
-  button.disabled = true;
-  button.textContent = 'Thinking…';
-  box.hidden = true;
-  try {
-    const result = await api('/api/ai/zim-ask', {
-      method: 'POST',
-      json: { name: '*', question },
-    });
-    text.textContent = result.answer || '(the model returned an empty answer)';
-    sources.replaceChildren();
-    for (const [index, source] of (result.sources || []).entries()) {
-      const item = document.createElement('li');
-      const where = document.createElement('span');
-      where.textContent =
-        `[${index + 1}] ${source.zim ? `${source.zim} — ` : ''}` +
-        `${source.title || source.path} · chunk ${source.chunk}`;
-      item.append(where);
-      sources.append(item);
-    }
-    box.hidden = false;
-  } catch (err) {
-    toast(err.message, 'bad');
-  } finally {
-    button.textContent = 'Ask';
-    button.disabled = input.disabled;
-  }
-}
-
 /* ------------------------------------------------------------------ wiring */
 $('#pick').addEventListener('click', () => $('#file').click());
 $('#file').addEventListener('change', (event) => {
   enqueueFiles(event.target.files);
   event.target.value = '';
-});
-$('#filter').addEventListener('input', (event) => {
-  ui.filter = event.target.value;
-  applyFilter();
-});
-$$('.sort').forEach((button) => {
-  button.addEventListener('click', () => {
-    const key = button.dataset.sort;
-    if (!key) return;
-    ui.sort.dir = ui.sort.key === key ? -ui.sort.dir : 1;
-    ui.sort.key = key;
-    if (ui.state) renderTable(ui.state.zims);
-    else updateSortHeaders();
-  });
 });
 $('#reindex').addEventListener('click', reindex);
 $('#banner-action').addEventListener('click', reindex);
@@ -1003,7 +814,6 @@ $('#clear-done').addEventListener('click', () => {
   });
   $('#queue-panel').hidden = ui.queue.length === 0;
 });
-$('#ai-form').addEventListener('submit', askAi);
 setupBrightness();
 
 // Drag and drop anywhere on the page.
@@ -1045,5 +855,8 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) refresh();
 });
 
+setInterval(() => {
+  if (!document.hidden) tickClock();
+}, 1000);
+
 refresh();
-refreshAiStatus();

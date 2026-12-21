@@ -39,14 +39,23 @@ reach it; use `--admin-bind 127.0.0.1` for a single-user device.
 Open `http://<device>:8081/` and sign in with the credentials from
 `/etc/ktemata/admin.conf`. Basic auth protects every route, and the password file is root-only.
 
-The page lists every `*.zim` with size, mtime and whether `library.xml` knows it; shows storage,
-archives, power/UPS, case temperature and display brightness; and can:
+The page shows storage, archives, power/UPS, case temperature and display brightness, plus two
+information boxes:
+
+- **Categories**: titles per category, counted from the `_category:` tags in `library.xml`, so
+  the numbers match what the reader shows after the last rebuild;
+- **System**: the device's date, weekday, time, timezone, uptime, clock sync (NTP or RTC), OS,
+  kernel and load. The time is the device's, not the browser's.
+
+It can:
 
 - **upload** archives in resumable 8 MiB chunks (`.zim.part`, header check, free-space check);
-- **delete** an archive or discard an interrupted upload;
+- **discard** an interrupted upload;
 - **start / stop / restart** `kiwix.service`;
-- **rebuild the index** (`kiwix-library` + restart) and flag a stale `library.xml`;
-- build and query per-ZIM AI indexes when the AI is installed.
+- **rebuild the index** (`kiwix-library` + restart) and flag a stale `library.xml`.
+
+The page no longer lists or deletes archives. Remove one over SSH (`sudo rm /srv/kiwix/zim/NAME.zim`)
+and press **Rebuild index & restart**.
 
 Uploading does not publish by itself: kiwix-serve reads `library.xml` at start, so press
 **Rebuild index & restart**.

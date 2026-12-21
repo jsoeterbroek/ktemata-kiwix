@@ -5,8 +5,8 @@ uploading and indexing archives, and the optional offline AI. It is a separate r
 Ktemata hardware project.
 
 - **`kiwix-serve` on :8080** — the library the device and its hotspot serve.
-- **Admin on :8081** — upload/delete ZIMs, rebuild `library.xml`, restart Kiwix, build and query
-  per-ZIM AI indexes, power/UPS and display state.
+- **Admin on :8081** — upload ZIMs, rebuild `library.xml`, restart Kiwix, titles per category,
+  device clock and uptime, power/UPS and display state.
 - **Offline AI (optional)** — Ollama + KiwixRAG, installed by `install_ai.sh`.
 - **ZIM tooling** — `zim.py` for the library table, `ktemata-ai.py` for document and ZIM questions.
 
@@ -34,9 +34,9 @@ model and hardware notes are in [`docs/OFFLINE_AI.md`](docs/OFFLINE_AI.md).
 ## Admin
 
 `http://<device>:8081/` — credentials in `/etc/ktemata/admin.conf`, Basic auth on every route.
-It lists archives with size/mtime and whether `library.xml` knows them, flags a stale index, uploads
-in resumable 8 MiB chunks, deletes, starts/stops/restarts `kiwix.service`, rebuilds the index, and
-shows the battery/UPS state and display brightness. Uploading alone does not publish: press
+It shows storage, the titles per category in `library.xml`, the device's date, time, timezone and
+uptime, flags a stale index, uploads in resumable 8 MiB chunks, starts/stops/restarts
+`kiwix.service`, rebuilds the index, and shows the battery/UPS state and display brightness. Uploading alone does not publish: press
 **Rebuild index & restart** (deliberate, so a large upload does not restart a library someone is
 reading).
 

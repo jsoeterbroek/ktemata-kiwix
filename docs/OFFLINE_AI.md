@@ -129,8 +129,7 @@ What it does:
    `torch==2.15.0+cpu` from the PyTorch CPU index, then
    `sentence-transformers`/`chromadb`/`tiktoken` with
    [`kiwixrag-constraints.txt`](../scripts/kiwixrag-constraints.txt), and warms the BGE model;
-6. updates the library admin UI and server with the unified **Ask** form (Documents or ZIM
-   source) and the **AI index** column, restarting `ktemata-admin.service` if installed;
+6. updates the library admin UI and server, restarting `ktemata-admin.service` if installed;
 7. runs the first `ktemata-ai ingest` (skip with `--no-ingest`);
 8. installs and enables `ktemata-ai-ingest.timer` for a document re-index every six hours.
 
@@ -238,9 +237,8 @@ ktemata-ai zim-index --zim /srv/kiwix/zim/book.zim   # chunk count, or "not inde
 ktemata-ai zim-index --json
 ```
 
-The admin's **AI index** column shows the same state, read from `metadata.json`; there is no build
-button. A replaced archive makes its index **stale**: `zim-index` compares the fingerprint the
-indexer recorded, `zim-ask` warns, and the admin badge turns **Stale** (cheap mtime check). Rebuild
+A replaced archive makes its index **stale**: `zim-index` compares the fingerprint the indexer
+recorded and `zim-ask` warns. Rebuild
 and copy again. Portability rests on two fixed points: the collection is always `kiwix_chunks`, and
 Alexandria pins `chromadb` to the version the device runs. Scanned PDFs without a text layer
 contribute no chunks. `--rag-match`, `--rag-match-text` and `--rag-limit` select a subset, which
@@ -271,20 +269,11 @@ If the index is missing, build it first. The answer is only as good as the retri
 single very large article is split into KiwixRAG chunks (500 characters, 50 overlap), and
 `AI_ZIM_TOP_K` controls how many are sent to the model.
 
-### From the library admin
+### From the library
 
-`http://<device>:8081/` has:
-
-- **Ask** for documents or indexed ZIMs. One source selector chooses **Documents**, one
-  KiwixRAG archive, or **All indexed ZIMs**; one input and one **Ask** button call `ask --json` or
-  `zim-ask --json` and list the matching document paths or ZIM article titles/chunks.
-- **AI index** badges in each ZIM row: **Indexed** (green), **Not indexed** (yellow), or
-  **Unavailable** (red, KiwixRAG missing). There are no build controls: indexes are built
-  off-device with [Alexandria](https://github.com/jsoeterbroek/alexandria) and copied in.
-- **Size**, **Modified**, **Index** and **AI index** headers sort the archive table.
-
-The single **Ask** form uses the SQLite document index for **Documents** and the selected
-KiwixRAG Chroma index for a ZIM. The CLI remains `ktemata-ai ask` / `ktemata-ai zim-ask`.
+The kiosk library page on `:8080` has the Ask box; it calls the admin server's read-only,
+rate-limited `/api/ai/public-ask`. The library admin page itself no longer has an Ask form or AI
+index badges: check indexes with `ktemata-ai zim-index --json`.
 
 The admin page is protected by HTTP Basic auth, but there is no TLS. Keep it on the hotspot or a
 trusted LAN, or bind it to loopback and use an SSH tunnel.

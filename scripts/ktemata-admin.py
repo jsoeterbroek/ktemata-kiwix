@@ -17,6 +17,8 @@ WHAT THE PAGE CAN DO
   reindex   rebuild library.xml with kiwix-library, then restart kiwix-serve
   ai        build KiwixRAG ZIM indexes and ask document/ZIM questions
   storage   filesystem use, archive count/size
+  categories titles per category, from the `_category:` tags in library.xml
+  system    device date, time, timezone, uptime, clock sync, host, OS, kernel and load
   power     mains/battery state, estimated runtime and case temperature
   display   Touch Display 2 backlight brightness (sysfs, 0-100 %)
 
@@ -69,6 +71,8 @@ W1_DIR = os.environ.get("KTEMATA_W1_DIR", "/sys/bus/w1/devices")
 BACKLIGHT_DIR = os.environ.get("KTEMATA_BACKLIGHT_DIR", "/sys/class/backlight")
 BACKLIGHT_NAME = os.environ.get("KTEMATA_BACKLIGHT", "")
 POWER_CACHE_SECONDS = 20.0
+CLOCK_CACHE_SECONDS = 60.0
+UNCATEGORISED = "uncategorised"
 
 # The public ask endpoint is deliberately unauthenticated for the kiosk library.
 # It is read-only, but each answer runs a local model, so keep it rate-limited and
@@ -371,6 +375,129 @@ def index_state(cfg, names):
     return info
 
 
+def book_category(book):
+    """The category the reader shows: libkiwix's `category`, else the `_category:` tag."""
+    category = (book.get("category") or "").strip()
+    if not category:
+        for tag in (book.get("tags") or "").split(";"):
+            tag = tag.strip()
+            if tag.lower().startswith("_category:"):
+                category = tag[len("_category:"):].strip()
+                break
+    return category.replace("_", " ").strip().lower() or UNCATEGORISED
+
+
+def category_state(cfg):
+    """Titles per category in the published index, largest first, so the counts match the
+    library the reader serves rather than whatever happens to be in the directory."""
+    info = {"available": False, "titles": 0, "categories": [], "error": ""}
+    try:
+        root = ET.parse(cfg.library_xml).getroot()
+    except FileNotFoundError:
+        info["error"] = "no index yet"
+        return info
+    except (OSError, ET.ParseError) as exc:
+        info["error"] = str(exc)
+        return info
+    counts = {}
+    for book in root.findall("book") + root.findall("archive"):
+        name = book_category(book)
+        counts[name] = counts.get(name, 0) + 1
+    ordered = sorted(counts.items(), key=lambda kv: (kv[0] == UNCATEGORISED, -kv[1], kv[0]))
+    info.update(
+        available=True,
+        titles=sum(counts.values()),
+        categories=[{"name": name, "titles": n} for name, n in ordered],
+    )
+    return info
+
+
+def timezone_name():
+    """IANA zone from /etc/localtime (a symlink into zoneinfo), else /etc/timezone."""
+    try:
+        target = os.path.realpath("/etc/localtime")
+        if "zoneinfo/" in target:
+            return target.split("zoneinfo/", 1)[1]
+    except OSError:
+        pass
+    try:
+        with open("/etc/timezone", encoding="utf-8") as fh:
+            name = fh.read().strip()
+            if name:
+                return name
+    except OSError:
+        pass
+    return ""
+
+
+def os_name():
+    try:
+        with open("/etc/os-release", encoding="utf-8") as fh:
+            for line in fh:
+                if line.startswith("PRETTY_NAME="):
+                    return line.split("=", 1)[1].strip().strip('"')
+    except OSError:
+        pass
+    return ""
+
+
+_clock_cache = (0.0, None)
+_clock_lock = threading.Lock()
+
+
+def clock_sync():
+    """NTP sync as systemd sees it; cached, because timedatectl is a D-Bus round trip.
+    Offline the device runs on its RTC, so 'not synchronised' is the normal state."""
+    now = time.monotonic()
+    with _clock_lock:
+        cached_at, cached = _clock_cache
+        if cached is not None and now - cached_at < CLOCK_CACHE_SECONDS:
+            return cached
+    value = None
+    try:
+        result = subprocess.run(
+            ["timedatectl", "show", "-p", "NTPSynchronized", "--value"],
+            check=False, capture_output=True, text=True, timeout=3,
+        )
+        if result.returncode == 0:
+            value = result.stdout.strip() == "yes"
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    with _clock_lock:
+        globals()["_clock_cache"] = (now, value)
+    return value
+
+
+def system_state():
+    now = time.time()
+    local = time.localtime(now)
+    uptime = None
+    try:
+        with open("/proc/uptime", encoding="ascii") as fh:
+            uptime = float(fh.read().split()[0])
+    except (OSError, ValueError, IndexError):
+        pass
+    try:
+        load = [round(x, 2) for x in os.getloadavg()]
+    except OSError:
+        load = None
+    uname = os.uname()
+    return {
+        "epoch": round(now, 3),
+        "utc_offset": local.tm_gmtoff,
+        "tz_abbr": time.strftime("%Z", local),
+        "timezone": timezone_name(),
+        "uptime": uptime,
+        "boot": round(now - uptime) if uptime is not None else None,
+        "ntp_synced": clock_sync(),
+        "rtc": os.path.exists("/dev/rtc0"),
+        "hostname": uname.nodename,
+        "os": os_name(),
+        "kernel": uname.release,
+        "load": load,
+    }
+
+
 def disk_state(cfg, zim_bytes):
     sv = os.statvfs(cfg.zim_dir)
     total = sv.f_blocks * sv.f_frsize
@@ -619,6 +746,8 @@ def build_state(cfg):
         "power": power_state(),
         "case": case_temp_state(),
         "brightness": brightness_state(),
+        "categories": category_state(cfg),
+        "system": system_state(),
     }
 
 

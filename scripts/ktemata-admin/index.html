@@ -75,6 +75,36 @@
     </article>
   </section>
 
+  <section class="info" aria-label="Library and device">
+    <article class="panel info-box" aria-labelledby="cat-title">
+      <div class="panel-head">
+        <div>
+          <h2 id="cat-title">Categories</h2>
+          <p class="path" id="cat-summary">reading the index…</p>
+        </div>
+      </div>
+      <ul id="cat-list" class="cat-list"></ul>
+    </article>
+
+    <article class="panel info-box" aria-labelledby="sys-title">
+      <div class="panel-head">
+        <div>
+          <h2 id="sys-title">System</h2>
+          <p class="path" id="sys-host">reading…</p>
+        </div>
+      </div>
+      <dl class="sys">
+        <dt>Date</dt><dd id="sys-date">–</dd>
+        <dt>Time</dt><dd id="sys-time" class="clock">–</dd>
+        <dt>Timezone</dt><dd id="sys-tz">–</dd>
+        <dt>Uptime</dt><dd id="sys-uptime">–</dd>
+        <dt>Clock</dt><dd id="sys-clock">–</dd>
+        <dt>System</dt><dd id="sys-os">–</dd>
+        <dt>Load</dt><dd id="sys-load">–</dd>
+      </dl>
+    </article>
+  </section>
+
   <section class="panel">
     <div class="panel-head">
       <div>
@@ -82,10 +112,6 @@
         <p class="path" id="library-path">…</p>
       </div>
       <div class="tools">
-        <label class="search">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M13.5 13.5 18 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-          <input id="filter" type="search" placeholder="Filter archives" autocomplete="off" aria-label="Filter archives">
-        </label>
         <button id="pick" class="primary" type="button">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 14V3m0 0L6 7m4-4 4 4M4 13v3a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
           Upload ZIM
@@ -93,36 +119,6 @@
         <input id="file" type="file" accept=".zim" multiple hidden>
       </div>
     </div>
-
-    <section class="ai-panel" aria-labelledby="ai-title">
-      <div class="panel-head">
-        <div>
-          <h2 id="ai-title">
-            <svg class="heading-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path d="M7 3h10M7 21h10M8 3v3.2c0 1.5.8 2.8 2.1 3.5L12 11l1.9-1.3C15.2 9 16 7.7 16 6.2V3M8 21v-3.2c0-1.5.8-2.8 2.1-3.5L12 13l1.9 1.3c1.3.7 2.1 2 2.1 3.5V21"
-                    fill="none" stroke="currentColor" stroke-width="1.7"
-                    stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-            Ask the library
-            <span class="sr-only">(answers may take a moment)</span>
-          </h2>
-          <p class="path" id="ai-status">checking offline AI…</p>
-        </div>
-      </div>
-      <form id="ai-form" class="ai-form">
-        <label class="sr-only" for="ai-question">Question</label>
-        <input id="ai-question" type="text" name="question" maxlength="2000" autocomplete="off"
-               placeholder="Ask about the indexed ZIMs…" disabled required>
-        <button id="ai-ask" class="primary" type="submit" disabled>Ask</button>
-      </form>
-      <div id="ai-answer" class="ai-answer" hidden>
-        <p id="ai-text"></p>
-        <ul id="ai-sources" class="ai-sources"></ul>
-      </div>
-      <p class="path">Retrieval by
-        <a href="https://github.com/brunuff/KiwixRAG" target="_blank" rel="noopener">KiwixRAG</a>
-        · brunuff · indexes are built off-device with Alexandria</p>
-    </section>
 
     <div id="banner" class="banner" hidden>
       <span id="banner-text"></span>
@@ -135,27 +131,6 @@
         <path d="M50 12H37a8 8 0 0 0-8 8v34h13a8 8 0 0 0 8-8z" fill="none" stroke="currentColor" stroke-width="2.5" stroke-opacity=".5"/>
       </svg>
       <p><strong>No ZIM archives yet.</strong> Drop files here or use <em>Upload ZIM</em> — Wikipedia, Wiktionary, maps, Gutenberg.</p>
-    </div>
-
-    <div class="table-wrap">
-      <table id="zim-table" aria-label="ZIM archives">
-        <thead>
-          <tr>
-            <th scope="col">Archive</th>
-            <th scope="col" class="num" aria-sort="none">
-              <button class="sort" type="button" data-sort="size">Size<span class="sort-mark" aria-hidden="true"></span></button>
-            </th>
-            <th scope="col" class="when" aria-sort="none">
-              <button class="sort" type="button" data-sort="mtime">Modified<span class="sort-mark" aria-hidden="true"></span></button>
-            </th>
-            <th scope="col" aria-sort="none">
-              <button class="sort" type="button" data-sort="ai">AI index<span class="sort-mark" aria-hidden="true"></span></button>
-            </th>
-            <th scope="col"><span class="sr-only">Actions</span></th>
-          </tr>
-        </thead>
-        <tbody id="rows"></tbody>
-      </table>
     </div>
 
     <div id="parts-block" class="parts" hidden>
