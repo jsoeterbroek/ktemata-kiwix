@@ -454,7 +454,7 @@ function renderSystem(sys) {
     : sys.ntp_synced === false ? 'not synchronised' : 'sync unknown';
   if (sys.ntp_synced !== true) clock += sys.rtc ? ' · running on the RTC' : ' · no RTC';
   $('#sys-clock').textContent = clock;
-  $('#sys-os').textContent = [sys.os, sys.kernel && `kernel ${sys.kernel}`].filter(Boolean).join(' · ') || '–';
+  $('#sys-os').textContent = sys.os || '–';
   $('#sys-load').textContent = sys.load ? sys.load.map((x) => x.toFixed(2)).join('  ') : '–';
   tickClock();
 }

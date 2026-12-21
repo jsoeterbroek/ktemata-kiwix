@@ -135,6 +135,7 @@ class CategoryTests(unittest.TestCase):
 class SystemTests(unittest.TestCase):
     def test_reports_clock_and_host(self):
         state = admin.system_state()
-        for key in ("epoch", "utc_offset", "tz_abbr", "timezone", "uptime", "hostname", "kernel"):
+        for key in ("epoch", "utc_offset", "tz_abbr", "timezone", "uptime", "hostname", "os"):
             self.assertIn(key, state)
+        self.assertNotIn("kernel", state)
         self.assertAlmostEqual(state["epoch"], admin.time.time(), delta=5)
