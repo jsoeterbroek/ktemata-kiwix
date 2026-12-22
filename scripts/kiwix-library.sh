@@ -28,6 +28,11 @@ fi
 
 trap 'rm -f "$manifest" "$tmp" "$cache_tmp"' EXIT HUP INT TERM
 
+# Category merges, applied to the `_category:` tag kiwix-manage copies from each ZIM. The
+# Wikimedia sister projects shelve under Wikipedia; their plain tags (wikibooks, ...) stay, so
+# a search still finds them. The rules are part of the fingerprint: editing them rebuilds.
+CATEGORY_MERGE='s/_category:wiki(books|source|versity)([;"])/_category:wikipedia\2/g'
+
 # Full content hashes would read every archive on every start. Paths, sizes and mtimes catch
 # additions, removals and normal replacements without reading the ZIM payloads.
 : >"$manifest"
@@ -38,6 +43,7 @@ for z in "$@"; do
     printf '%s\0%s\0%s\0' "${z##*/}" "$size" "$mtime" >>"$manifest"
 done
 LC_ALL=C sort -z -o "$manifest" "$manifest"
+printf 'rules\0%s\0' "$CATEGORY_MERGE" >>"$manifest"
 fingerprint=$(sha256sum "$manifest")
 fingerprint=${fingerprint%% *}
 
@@ -50,6 +56,7 @@ printf '<library version="20110515">\n</library>\n' >"$tmp"
 for z in "$@"; do
     kiwix-manage "$tmp" add "$z"
 done
+sed -E -i "$CATEGORY_MERGE" "$tmp"
 mv "$tmp" "$xml"
 printf '%s\n' "$fingerprint" >"$cache_tmp"
 mv "$cache_tmp" "$cache"
