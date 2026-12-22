@@ -53,6 +53,8 @@ It can:
 
 - **upload** archives in resumable 8 MiB chunks (`.zim.part`, header check, free-space check);
 - **discard** an interrupted upload;
+- **turn the display off or on** under the brightness slider (backlight `bl_power`; the level is
+  kept). The touchscreen still takes touches while dark, and a reboot turns it back on;
 - **start / stop / restart** `kiwix.service`;
 - **rebuild the index** (`kiwix-library` + restart) and flag a stale `library.xml`.
 

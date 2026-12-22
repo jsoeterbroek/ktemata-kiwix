@@ -20,7 +20,7 @@ WHAT THE PAGE CAN DO
   categories titles per category, from the `_category:` tags in library.xml
   system    device date, time, timezone, uptime, clock sync, host, release, OS and load
   power     mains/battery state, estimated runtime and case temperature
-  display   Touch Display 2 backlight brightness (sysfs, 0-100 %)
+  display   Touch Display 2 backlight brightness (sysfs, 0-100 %) and on/off (bl_power)
 
 SAFETY
   - HTTP Basic auth from --auth-file; without one the server refuses to bind beyond
@@ -71,6 +71,8 @@ W1_DIR = os.environ.get("KTEMATA_W1_DIR", "/sys/bus/w1/devices")
 BACKLIGHT_DIR = os.environ.get("KTEMATA_BACKLIGHT_DIR", "/sys/class/backlight")
 BACKLIGHT_NAME = os.environ.get("KTEMATA_BACKLIGHT", "")
 POWER_CACHE_SECONDS = 20.0
+BL_POWER_ON = 0
+BL_POWER_OFF = 4  # FB_BLANK_POWERDOWN
 CLOCK_CACHE_SECONDS = 60.0
 # Hardware release shown next to the host name, one line such as "R7".
 RELEASE_FILE = os.environ.get("KTEMATA_RELEASE_FILE", "/etc/ktemata/release")
@@ -654,13 +656,24 @@ def brightness_state():
     if maximum <= 0:
         return {"available": False, "reason": "invalid", "device": name}
     value = max(0, min(value, maximum))
-    return {
+    payload = {
         "available": True,
         "device": name,
         "value": value,
         "max": maximum,
         "percent": int(round(value * 100 / maximum)),
+        "power_control": False,
+        "on": True,
     }
+    # bl_power is the kernel's backlight switch: 0 on, 4 off. It leaves `brightness`
+    # alone, so switching back on restores the previous level.
+    try:
+        with open(os.path.join(path, "bl_power"), encoding="ascii") as fh:
+            payload["on"] = int(fh.read().strip()) == BL_POWER_ON
+        payload["power_control"] = True
+    except (OSError, ValueError):
+        pass
+    return payload
 
 
 def set_brightness(percent):
@@ -683,6 +696,24 @@ def set_brightness(percent):
             fh.write(f"{raw}\n")
     except OSError as exc:
         raise AdminError(HTTPStatus.INTERNAL_SERVER_ERROR, f"cannot write the backlight: {exc}")
+    return brightness_state()
+
+
+def set_display_power(on):
+    """Switch the backlight on or off through bl_power and return the new state."""
+    if not isinstance(on, bool):
+        raise AdminError(HTTPStatus.BAD_REQUEST, "on must be true or false")
+    path = backlight_path()
+    if not path:
+        raise AdminError(HTTPStatus.SERVICE_UNAVAILABLE, "no backlight device found")
+    target = os.path.join(path, "bl_power")
+    if not os.path.isfile(target):
+        raise AdminError(HTTPStatus.SERVICE_UNAVAILABLE, "this backlight cannot be switched off")
+    try:
+        with open(target, "w", encoding="ascii") as fh:
+            fh.write(f"{BL_POWER_ON if on else BL_POWER_OFF}\n")
+    except OSError as exc:
+        raise AdminError(HTTPStatus.INTERNAL_SERVER_ERROR, f"cannot switch the backlight: {exc}")
     return brightness_state()
 
 
@@ -1055,6 +1086,9 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/brightness":
                 payload = self.body_json()
                 self.send_json(set_brightness(payload.get("percent")))
+            elif path == "/api/display":
+                payload = self.body_json()
+                self.send_json(set_display_power(payload.get("on")))
             elif path == "/api/reindex":
                 payload = self.body_json()
                 output = self.library.reindex()
