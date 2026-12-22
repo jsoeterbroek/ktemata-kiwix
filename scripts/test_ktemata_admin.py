@@ -87,6 +87,33 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class DisplayPowerTests(BacklightTests):
+    def test_switches_bl_power_and_keeps_the_level(self):
+        path = self.device("panel_backlight@1", 25, 31)
+        (path / "bl_power").write_text("0\n")
+        self.assertTrue(admin.brightness_state()["power_control"])
+        state = admin.set_display_power(False)
+        self.assertFalse(state["on"])
+        self.assertEqual((path / "bl_power").read_text().strip(), "4")
+        self.assertEqual(state["value"], 25)
+        state = admin.set_display_power(True)
+        self.assertTrue(state["on"])
+        self.assertEqual((path / "bl_power").read_text().strip(), "0")
+
+    def test_without_bl_power_there_is_no_switch(self):
+        self.device("panel_backlight@1", 25, 31)
+        self.assertFalse(admin.brightness_state()["power_control"])
+        with self.assertRaises(admin.AdminError):
+            admin.set_display_power(False)
+
+    def test_rejects_a_non_boolean(self):
+        path = self.device("panel_backlight@1", 25, 31)
+        (path / "bl_power").write_text("0\n")
+        for value in (None, 1, "off"):
+            with self.assertRaises(admin.AdminError):
+                admin.set_display_power(value)
+
+
 class CategoryTests(unittest.TestCase):
     def state(self, xml):
         with tempfile.TemporaryDirectory() as tmp:

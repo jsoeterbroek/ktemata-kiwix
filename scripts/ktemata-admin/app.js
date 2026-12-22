@@ -34,6 +34,7 @@ const ui = {
   reindexing: false,
   busyService: false,
   brightnessTouched: 0,
+  displayBusy: false,
   lastFetchError: 0,
   seq: 0,
 };
@@ -235,7 +236,17 @@ function renderBrightness(state) {
       : 'The backlight is not readable.';
     return;
   }
-  input.disabled = false;
+  const power = $('#display-power');
+  power.hidden = !state.power_control;
+  if (!ui.displayBusy) power.disabled = false;
+  power.textContent = state.on ? 'Turn display off' : 'Turn display on';
+  power.setAttribute('aria-pressed', String(Boolean(state.on)));
+  power.classList.toggle('primary', !state.on);
+  input.disabled = !state.on;
+  if (!state.on) {
+    detail.textContent = `Display off \u00b7 level ${state.value}/${state.max} kept`;
+    return;
+  }
   const percent = Math.max(0, Math.min(100, Math.round(Number(state.percent) || 0)));
   // Do not snap the slider back while the user is dragging it, or just after a write.
   if (Date.now() - ui.brightnessTouched > 2500 && document.activeElement !== input) {
@@ -268,6 +279,23 @@ function setupBrightness() {
       }
     }, 250);
   });
+}
+
+async function toggleDisplay() {
+  const button = $('#display-power');
+  const on = button.getAttribute('aria-pressed') !== 'true';
+  ui.displayBusy = true;
+  button.disabled = true;
+  try {
+    renderBrightness(await api('/api/display', { method: 'POST', json: { on } }));
+    toast(on ? 'Display on' : 'Display off — the touchscreen still takes touches', on ? 'good' : '');
+  } catch (err) {
+    toast(`Display: ${err.message}`, 'bad');
+  } finally {
+    ui.displayBusy = false;
+    button.disabled = false;
+    refresh();
+  }
 }
 
 const SERVICE_WORDS = {
@@ -815,6 +843,7 @@ $('#clear-done').addEventListener('click', () => {
   $('#queue-panel').hidden = ui.queue.length === 0;
 });
 setupBrightness();
+$('#display-power').addEventListener('click', toggleDisplay);
 
 // Drag and drop anywhere on the page.
 let dragDepth = 0;
